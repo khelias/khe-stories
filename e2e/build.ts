@@ -12,7 +12,8 @@ export const E2E_OUT: Readonly<Record<BuildName, string>> = { public: 'output/e2
 
 /** A build of `content` into the directory the e2e server of that build serves. */
 export function buildE2e(content: string, build: BuildName = 'public'): void {
-  execFileSync('npx', ['vite', 'build', '--logLevel', 'warn'], {
+  // Vite through node: npx is a `.cmd` shim on Windows, which cannot be spawned without a shell.
+  execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'warn'], {
     env: { ...process.env, STORIES_BUILD: build, STORIES_CONTENT: content, STORIES_OUT: E2E_OUT[build] },
     stdio: 'inherit',
   });
