@@ -33,6 +33,7 @@
   --muted: #8b928f;
   --rule: #252a2d;
   --rule-strong: #3d4448;
+  --chip: #202528;
   --stories: #f292c3;
   --sans: 'Familjen Grotesk', system-ui, sans-serif;
   --room: var(--stories);
@@ -40,7 +41,7 @@
   color-scheme: dark;
 }
 
-/* The family header: opaque paper, one rule, no shadow. */
+/* The family header: no rule under the row, filled chips, no shadow. */
 .site-header {
   --khe-header-font: var(--sans);
   --khe-header-title-weight: 500;
@@ -48,7 +49,7 @@
   /* Transparent over the library's sky (estate ADR-035 point 12). */
   --khe-header-bg: transparent;
   --khe-header-blur: 0px;
-  --khe-header-border: var(--rule);
+  --khe-header-border: transparent;
   --khe-header-text: var(--ink);
   --khe-header-text-muted: var(--muted);
   --khe-header-focus: var(--room-text);
@@ -57,8 +58,8 @@
   --khe-header-suffix: var(--room-text);
 
   --khe-header-switcher-radius: 999px;
-  --khe-header-switcher-border: var(--rule-strong);
-  --khe-header-switcher-bg: var(--surface);
+  --khe-header-switcher-border: transparent;
+  --khe-header-switcher-bg: var(--chip);
   --khe-header-button-radius: 999px;
   --khe-header-button-pressed-text: var(--paper);
   --khe-header-button-pressed-bg: var(--ink);
