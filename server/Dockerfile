@@ -1,6 +1,6 @@
 # The request service (docs/decisions/002): Node runs the TypeScript as it is, and the service
 # has no dependencies, so the image is the base, the source and nothing else.
-FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33
 
 # The service never runs a package manager, and the scan gate would otherwise
 # fail on npm's bundled dependencies.
@@ -8,10 +8,9 @@ RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
       /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
       /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
-# The pinned base still carries an older zlib (CVE-2026-4738) and OpenSSL
-# (CVE-2026-95691, -95692, -88823, -107496). Drop the pins once a
-# node:26-alpine digest ships zlib 1.4-r0 and OpenSSL 3.5.9-r1.
-RUN apk add --no-cache --upgrade 'zlib>=1.4-r0' 'libssl3>=3.5.9-r1' 'libcrypto3>=3.5.9-r1' tzdata
+# The pinned base still carries an older busybox (CVE-2026-124747, -38755,
+# -38753). Drop the pin once a node:26-alpine digest ships busybox 1.38.0-r13.
+RUN apk add --no-cache --upgrade 'busybox>=1.38.0-r13' tzdata
 
 WORKDIR /app
 ENV NODE_ENV=production \
