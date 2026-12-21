@@ -38,7 +38,9 @@ worker deciding by URL). The content contract is
   the recording of her idea, her recent requests and the notification
   permission. It talks to `server/` under `/api/`.
 - `src/resume.ts` - where listening stopped, `unejanku:v1:pos:<route>`.
-- `src/sw.ts` - the service worker; `build/sw.ts` compiles it per build. A
+- `src/sw.ts` - the service worker; `build/sw.ts` compiles it per build and
+  hashes its sources and workbox's version into the cache name, so a failed
+  install never deletes the cache the running worker uses. A
   push wakes it with no payload, and it asks `/api/notices` what to show;
   `src/notices.ts` shows the newest notice of each story.
 - `public/icon.svg` - the app icon's master. `icon-180.png` (opaque, for iOS),

@@ -28,19 +28,35 @@ const AUDIO = audioCacheName(__SW_BUILD__);
 const PRECACHE = new Set(__SW_PRECACHE__);
 const NAVIGATION_TIMEOUT_MS = 3000;
 
+// nginx answers an unknown path under the base with index.html, status 200.
+const isExpected = (path: string, response: Response) =>
+  path === '' || !(response.headers.get('content-type') ?? '').includes('text/html');
+
 // Hashed assets never change under their name, so the HTTP cache may answer them; the rest
-// is asked of the server.
+// is asked of the server. A deploy deletes old hashed files, so one missing file fails the
+// whole install and the previous worker keeps its complete cache.
 async function precache(): Promise<void> {
+  // A rollback can reinstall the version that is running, whose cache must survive a failure.
+  const reinstall = await caches.has(SHELL);
   const cache = await caches.open(SHELL);
-  await Promise.all(
-    [...PRECACHE].map(async (path) => {
-      const url = BASE + path;
-      const mode: RequestCache = path.startsWith('assets/') ? 'default' : 'reload';
-      const response = await fetch(url, { cache: mode, credentials: 'include', redirect: 'manual' });
-      if (!keepable(response)) throw new Error(`precache: ${url} answered ${String(response.status)} ${response.type}`);
-      await cache.put(url, response);
-    }),
-  );
+  try {
+    await Promise.all(
+      [...PRECACHE].map(async (path) => {
+        const url = BASE + path;
+        const mode: RequestCache = path.startsWith('assets/') ? 'default' : 'reload';
+        const response = await fetch(url, { cache: mode, credentials: 'include', redirect: 'manual' });
+        if (!keepable(response) || !isExpected(path, response)) {
+          throw new Error(`precache: ${url} answered ${String(response.status)} ${response.type}`);
+        }
+        await cache.put(url, response);
+      }),
+    );
+    // An older worker that activates during this install prunes this cache.
+    if (!(await caches.has(SHELL))) throw new Error(`precache: ${SHELL} was removed during install`);
+  } catch (error) {
+    if (!reinstall) await caches.delete(SHELL);
+    throw error;
+  }
 }
 
 async function prune(): Promise<void> {

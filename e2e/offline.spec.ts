@@ -1,18 +1,28 @@
-import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { parseCatalog } from '../src/content.ts';
 import { audioCacheName, isShellCache } from '../src/offline-names.ts';
-import { buildE2e } from './build.ts';
+import { buildE2e, E2E_OUT } from './build.ts';
 import { saveStory } from './save.ts';
 
 const catalog = parseCatalog(JSON.parse(readFileSync('demo/catalog.json', 'utf8')));
 const [long, short] = catalog.stories.filter((story) => story.audio !== null);
 if (!long || !short) throw new Error('the demo needs two stories with audio');
 const longSha = long.audio ?? '';
+const longRoute = long.route;
 
 test.describe.configure({ mode: 'serial' });
+
+/** A copy of the demo whose catalog no longer publishes the long story. */
+function demoWithoutLong(): string {
+  const content = mkdtempSync(join(tmpdir(), 'stories-e2e-'));
+  cpSync('demo', content, { recursive: true });
+  const changed = { stories: catalog.stories.map((story) => (story.route === longRoute ? { ...story, published: null } : story)) };
+  writeFileSync(join(content, 'catalog.json'), JSON.stringify(changed));
+  return content;
+}
 
 /** The page under its service worker, with nothing started. */
 async function openControlled(page: Page, path = '/stories/'): Promise<void> {
@@ -83,10 +93,7 @@ test('an update without a story removes its text and saved audio', async ({ page
   await openControlled(page);
   await saveStory(page, `/stories/#${long.route}`);
   const before = await page.evaluate(() => caches.keys());
-  const content = mkdtempSync(join(tmpdir(), 'stories-e2e-'));
-  cpSync('demo', content, { recursive: true });
-  const changed = { stories: catalog.stories.map((story) => (story.route === long.route ? { ...story, published: null } : story)) };
-  writeFileSync(join(content, 'catalog.json'), JSON.stringify(changed));
+  const content = demoWithoutLong();
   try {
     buildE2e(content);
     await page.goto('/stories/');
@@ -115,4 +122,56 @@ test('an update without a story removes its text and saved audio', async ({ page
   } finally {
     buildE2e('demo');
   }
+});
+
+/** A shell file the worker asks the server for afresh; hashed assets may come from the HTTP cache. */
+const BROKEN = 'icon-192.png';
+
+/**
+ * The page under its worker, then a deploy whose shell file `breakIt` makes unusable: the new
+ * worker's install must fail and leave no cache, with the old worker still in control.
+ */
+async function failedInstall(page: Page, breakIt: () => void | Promise<void>): Promise<void> {
+  await openControlled(page);
+  const before = (await page.evaluate(() => caches.keys())).filter(isShellCache);
+  expect(before).toHaveLength(1);
+  const content = demoWithoutLong();
+  try {
+    buildE2e(content);
+    await breakIt();
+    // The state the new worker's install ends in: `redundant` when it failed. The listener
+    // comes first, since a fast failure can end before update() resolves.
+    const update = await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (!registration) return 'no registration';
+      const found = new Promise<ServiceWorker | null>((resolve) => {
+        registration.addEventListener('updatefound', () => { resolve(registration.installing); }, { once: true });
+      });
+      await registration.update();
+      const worker = await Promise.race([found, new Promise<null>((resolve) => setTimeout(resolve, 5000, null))]);
+      if (!worker) return 'no new worker';
+      while (worker.state === 'installing' || worker.state === 'parsed') {
+        await new Promise((resolve) => worker.addEventListener('statechange', resolve, { once: true }));
+      }
+      return worker.state;
+    });
+    expect(update).toBe('redundant');
+    expect((await page.evaluate(() => caches.keys())).filter(isShellCache)).toEqual(before);
+    expect(await page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe('activated');
+  } finally {
+    buildE2e('demo');
+  }
+}
+
+test('an install whose precache gets a 404 leaves no shell cache and the old worker in control', async ({ page, context }) => {
+  await failedInstall(page, async () => {
+    await context.route(`**/stories/${BROKEN}`, (route) => route.fulfill({ status: 404 }));
+  });
+});
+
+test('an install whose precache gets the page for a missing file fails the same way', async ({ page }) => {
+  // The server, like nginx, answers a missing path with index.html and status 200.
+  await failedInstall(page, () => {
+    rmSync(join(E2E_OUT.public, BROKEN));
+  });
 });
