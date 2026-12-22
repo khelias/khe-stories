@@ -74,8 +74,7 @@ deploy and its leak check. The page itself takes the catalog from its bundle.
 
 ## art/&lt;name&gt;.webp
 
-A raster picture, for a story on the children's shelf (estate ADR-037
-point 6, which amends estate ADR-031 point 10 for that shelf). The app draws it with `<img>`
+A raster picture, for any story (estate ADR-031 point 10). The app draws it with `<img>`
 as it does an SVG, and the build writes it as a hashed asset. `checkWebp` in
 `src/content.ts` reads only the header:
 
