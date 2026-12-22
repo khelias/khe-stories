@@ -43,13 +43,13 @@ function head(build: BuildName): string {
     '<meta property="og:site_name" content="Kaido Henrik Elias">',
     `<meta property="og:title" content="${etHtml('title')}">`,
     `<meta property="og:description" content="${etHtml('description')}">`,
-    '<meta property="og:image" content="https://khe.ee/og-image.png">',
+    '<meta property="og:image" content="https://khe.ee/share/stories.jpg">',
     '<meta property="og:image:width" content="1200">',
     '<meta property="og:image:height" content="630">',
-    '<meta name="twitter:card" content="summary">',
+    '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${etHtml('title')}">`,
     `<meta name="twitter:description" content="${etHtml('description')}">`,
-    '<meta name="twitter:image" content="https://khe.ee/og-image.png">',
+    '<meta name="twitter:image" content="https://khe.ee/share/stories.jpg">',
     // The consent banner from the origin root, as every khe.ee page loads it (estate ADR-019).
     `<script vite-ignore async src="/assets/analytics-consent.js" data-analytics-token="${ANALYTICS_TOKEN}" data-analytics-privacy-url="/privacy?lang=et"></script>`,
   ].join('\n  ');
