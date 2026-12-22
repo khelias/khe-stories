@@ -3,7 +3,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { checkArt, checkWebp, ContentError, parseCatalog, parseCompose, parseStory, storiesFor, type BuildName, type Catalog, type CatalogEntry, type Compose, type Story } from '../src/content.ts';
+import { buildPath, checkArt, checkPathWebp, checkWebp, ContentError, parseCatalog, parseCompose, parsePath, parseStory, storiesFor, type BuildName, type Catalog, type CatalogEntry, type Compose, type Story, type StoryPath } from '../src/content.ts';
 import { AUDIO_FILE, AUDIO_PREFIX, shaUnder } from '../src/offline-names.ts';
 
 const VIRTUAL_ID = 'virtual:stories';
@@ -30,6 +30,9 @@ interface Content {
   readonly stories: readonly LoadedStory[];
   /** What the compose view offers; null without `compose.json`, which only the family build reads. */
   readonly compose: Compose | null;
+  /** The path with its pictures' addresses under the base; null without `path.json`, family only too. */
+  readonly path: StoryPath | null;
+  readonly pathPictures: readonly Picture[];
 }
 
 const hashOf = (source: string | Uint8Array) => createHash('sha256').update(source).digest('hex').slice(0, 10);
@@ -56,29 +59,51 @@ function readArt(dir: string, name: string): Picture {
 const readJson = (path: string) => JSON.parse(readText(path)) as unknown;
 
 /** Every file the build writes for its stories, by path under the base, with its type. */
-const servedFiles = ({ stories }: Content) => new Map<string, { type: string; body: string | Uint8Array }>(stories.flatMap(({ file, json, picture }) => [
-  [file, { type: 'application/json', body: json }],
-  ...(picture ? [[picture.file, picture] as const] : []),
-]));
+const servedFiles = ({ stories, pathPictures }: Content) => new Map<string, { type: string; body: string | Uint8Array }>([
+  ...stories.flatMap(({ file, json, picture }) => [
+    [file, { type: 'application/json', body: json }] as const,
+    ...(picture ? [[picture.file, picture] as const] : []),
+  ]),
+  ...pathPictures.map((picture) => [picture.file, picture] as const),
+]);
 
-/** `compose.json` holds the family's names, so the public build fails rather than ship it. */
-function readCompose(dir: string, build: BuildName): Compose | null {
-  const path = join(dir, 'compose.json');
+/** A file of the family's own, so the public build fails rather than ship it; null when there is none. */
+function readFamilyOnly(dir: string, name: string, build: BuildName): unknown {
+  const path = join(dir, name);
   if (!existsSync(path)) return null;
-  if (build === 'public') throw new ContentError('compose.json is in the content of the public build, which must not hold it');
-  return parseCompose(readJson(path));
+  if (build === 'public') throw new ContentError(`${name} is in the content of the public build, which must not hold it`);
+  return readJson(path);
+}
+
+/** The path for the stories the build holds, and its pictures, each checked. */
+function readPath(dir: string, build: BuildName, base: string, routes: ReadonlySet<string>): Pick<Content, 'path' | 'pathPictures'> {
+  const raw = readFamilyOnly(dir, 'path.json', build);
+  if (raw === null) return { path: null, pathPictures: [] };
+  const pictures = new Map<string, Picture>();
+  const path = buildPath(parsePath(raw), routes, (name) => {
+    let picture = pictures.get(name);
+    if (!picture) {
+      const body = readBytes(join(dir, 'path', name));
+      checkPathWebp(body, `path/${name}`);
+      picture = { body, type: PICTURE_TYPES.webp, file: `assets/path-${name.slice(0, name.lastIndexOf('.'))}-${hashOf(body)}.webp` };
+      pictures.set(name, picture);
+    }
+    return `${base}${picture.file}`;
+  });
+  return { path, pathPictures: [...pictures.values()] };
 }
 
 /** A content directory's stories for one build, every file checked. */
-function loadContent(dir: string, build: BuildName): Content {
-  const compose = readCompose(dir, build);
+function loadContent(dir: string, build: BuildName, base: string): Content {
+  const rawCompose = readFamilyOnly(dir, 'compose.json', build);
+  const compose = rawCompose === null ? null : parseCompose(rawCompose);
   const stories = storiesFor(build, parseCatalog(readJson(join(dir, 'catalog.json')))).map((entry) => {
     const story = parseStory(readJson(join(dir, 'stories', `${entry.route}.json`)), entry);
     const json = JSON.stringify(story);
     const picture = entry.art === null ? null : readArt(dir, entry.art);
     return { entry, story, json, file: `assets/${entry.route}-${hashOf(json)}.json`, picture };
   });
-  return { catalog: { stories: stories.map(({ entry }) => entry) }, stories, compose };
+  return { catalog: { stories: stories.map(({ entry }) => entry) }, stories, compose, ...readPath(dir, build, base, new Set(stories.map(({ entry }) => entry.route))) };
 }
 
 /** Serves `audio/<sha256>.m4a` from the content directory with Range, as nginx does. */
@@ -115,14 +140,14 @@ export function serveAudio(dir: string, sha: string, request: IncomingMessage, r
 
 /**
  * The stories of one build as the module `virtual:stories`: each catalog entry with the
- * URL of its story JSON and of its picture, and the compose view's choices or null. The build emits both as hashed assets and `catalog.json`
+ * URL of its story JSON and of its picture, the compose view's choices or null, and the path or null. The build emits both as hashed assets and `catalog.json`
  * (the build's own catalog, which the deploy, the leak check and the worker read); the dev
  * server serves the same paths, and the audio, from the content directory.
  */
 export function contentPlugin(build: BuildName, base: string, contentDir: string): Plugin {
   const dir = resolve(contentDir);
   let content: Content | null = null;
-  const load = () => (content ??= loadContent(dir, build));
+  const load = () => (content ??= loadContent(dir, build, base));
   return {
     name: 'stories-content',
     buildStart() {
@@ -131,15 +156,16 @@ export function contentPlugin(build: BuildName, base: string, contentDir: string
     resolveId: (id) => (id === VIRTUAL_ID ? `\0${VIRTUAL_ID}` : undefined),
     load(id) {
       if (id !== `\0${VIRTUAL_ID}`) return undefined;
-      const { stories, compose } = load();
+      const { stories, compose, path } = load();
       this.addWatchFile(join(dir, 'catalog.json'));
       if (compose) this.addWatchFile(join(dir, 'compose.json'));
+      if (path) this.addWatchFile(join(dir, 'path.json'));
       for (const { entry } of stories) {
         this.addWatchFile(join(dir, 'stories', `${entry.route}.json`));
         if (entry.art !== null) this.addWatchFile(join(dir, 'art', entry.art));
       }
       const list = stories.map(({ entry, file, picture }) => ({ ...entry, data: `${base}${file}`, picture: picture && `${base}${picture.file}` }));
-      return `export const BUILD = ${JSON.stringify(build)};\nexport const stories = ${JSON.stringify(list)};\nexport const compose = ${JSON.stringify(compose)};\n`;
+      return `export const BUILD = ${JSON.stringify(build)};\nexport const stories = ${JSON.stringify(list)};\nexport const compose = ${JSON.stringify(compose)};\nexport const path = ${JSON.stringify(path)};\n`;
     },
     generateBundle() {
       const content = load();

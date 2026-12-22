@@ -1,7 +1,7 @@
 /* Unejänku. Its own look on both builds (estate ADR-035 point 10), with its own header and
    footer in the family build (estate ADR-035 point 12): a night sky, each story's picture as
-   its cover, large rounded cards, the reading serif, and a listening view where the picture
-   blurs behind the lines being read. Committed to the dark theme (estate ADR-035 point 2): a
+   its cover, large rounded cards, the reading serif, a listening view where the picture is a
+   stage above the sentence being read, and in the family build the path (docs/decisions/003). Committed to the dark theme (estate ADR-035 point 2): a
    bedtime story is listened to in a dark room. */
 
 @font-face {
@@ -50,7 +50,6 @@ body.stories-page {
   --label: #ffffff;
   --label-2: rgb(255 255 255 / 0.66);
   --label-3: rgb(255 255 255 / 0.5);
-  --line-dim: rgb(255 255 255 / 0.32);
   --gold: #f3d58a;
   --bunny: #f4a8bf;
   --glass: rgb(30 34 48 / 0.42);
@@ -66,7 +65,9 @@ body.stories-page {
   --gutter: max(var(--edge), (100% - var(--column)) / 2 + var(--edge));
   --bar-rest: 16px;
   --bar-top: max(var(--bar-rest), env(safe-area-inset-top));
-  --dock-space: 15rem;
+  --dock-space: calc(11.75rem + max(20px, env(safe-area-inset-bottom)));
+  /* What the sentence needs above the player: four lines of it. */
+  --line-space: 8.5rem;
   background: var(--night);
   color: var(--label);
   font-family: var(--system);
@@ -122,7 +123,13 @@ body.stories-page::before {
 [data-view="story"] .compose,
 [data-view="story"] .library-sky,
 [data-view="story"] .app-footer,
-[data-view="story"] .site-footer {
+[data-view="story"] .site-footer,
+[data-view="path"] .story,
+[data-view="path"] .library,
+[data-view="path"] .compose,
+[data-view="path"] .library-sky,
+[data-view="path"] .app-footer,
+body:not([data-view="path"]) .path {
   display: none;
 }
 
@@ -151,6 +158,307 @@ body.stories-page::before {
 
 .library-sky img {
   object-position: 50% 0;
+}
+
+/* The path (path.ts): layers moved by transform behind a scroller of the browser's own, the
+   place's name and button over the dark ground below. Lengths follow the view's height, --h. */
+.path {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: linear-gradient(#0c123a, #1b2560 38%, #4a5aa0 66%, #0d1334 67%);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.path-world,
+.path-walk {
+  position: absolute;
+  inset: 0;
+}
+
+.path-world {
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.path-stars {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  height: 66%;
+}
+
+.path-strip,
+.path-place,
+.path-moon,
+.path-walker,
+.path-moon-button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform;
+}
+
+.path-strip,
+.path-place {
+  height: var(--h);
+}
+
+.path-strip {
+  background-repeat: repeat-x;
+}
+
+.path-place.is-away {
+  display: none;
+}
+
+.path-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.path-frame,
+.path-stage,
+.path-curtain {
+  position: absolute;
+  overflow: hidden;
+}
+
+.path-stage,
+.path-curtain {
+  border-radius: 50% 50% 0 0 / 22% 22% 0 0;
+}
+
+.path-frame img,
+.path-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 92%;
+}
+
+/* The pictures hang in the night: a little darker at the edges, as the paper around them. */
+.path-frame::after,
+.path-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 calc(var(--h) * 0.025) rgb(6 10 34 / 0.75);
+}
+
+.path-curtain img {
+  position: absolute;
+  bottom: -2%;
+  width: 58%;
+  height: 112%;
+  transition: transform 2.6s cubic-bezier(0.55, 0.05, 0.25, 1);
+}
+
+.path-curtain-right {
+  left: 48%;
+  transform-origin: 100% 50%;
+}
+
+/* The left half is the right one turned over, so it is drawn away to its own side. */
+.path-curtain-left {
+  right: 48%;
+  transform: scaleX(-1);
+}
+
+.path-curtain.is-open .path-curtain-right {
+  transform: scaleX(0.24);
+}
+
+.path-curtain.is-open .path-curtain-left {
+  transform: translateX(-38%) scaleX(-0.24);
+}
+
+.path-moon {
+  filter: drop-shadow(0 0 calc(var(--h) * 0.035) rgb(255 233 174 / 0.53));
+}
+
+.path-walker {
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 calc(var(--h) * 0.0035) calc(var(--h) * 0.0065) rgb(6 10 34 / 0.67));
+}
+
+.path-walk {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: none;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  touch-action: pan-x;
+  cursor: grab;
+}
+
+.path-walk::-webkit-scrollbar {
+  display: none;
+}
+
+.path-walk:active {
+  cursor: grabbing;
+}
+
+.path-walk:focus-visible {
+  outline-offset: -4px;
+}
+
+.path-track {
+  position: relative;
+  height: 100%;
+}
+
+.path-track i {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 100%;
+  scroll-snap-align: center;
+}
+
+.path-moon-button {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+}
+
+.path-says {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--bar-top) + 58px);
+  width: max-content;
+  max-width: 86vw;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: #fff0cc;
+  color: #1c2354;
+  font-weight: 600;
+  text-align: center;
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
+
+.path-says.is-shown {
+  opacity: 1;
+}
+
+.path-sheet {
+  position: absolute;
+  inset: auto 0 0;
+  height: 31%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(2px, 0.8vh, 8px);
+  padding: 0 max(20px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  text-align: center;
+  pointer-events: none;
+}
+
+.path-sheet a {
+  pointer-events: auto;
+}
+
+.path-here {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(10px, 1.8vh, 18px);
+  transition: opacity 0.16s ease;
+}
+
+.path-here.is-changing {
+  opacity: 0;
+}
+
+.path-here.is-changing a {
+  pointer-events: none;
+}
+
+.path-title {
+  max-width: 13em;
+  font-family: var(--title);
+  font-size: clamp(27px, 4vh, 44px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
+  text-shadow: 0 2px 14px #060a22;
+  text-wrap: balance;
+}
+
+.path .path-action {
+  height: 54px;
+  padding: 0 26px;
+  border-radius: 27px;
+  background: #fff0cc;
+  color: #1c2354;
+  font-size: 18px;
+  text-decoration: none;
+  transition: transform 0.12s ease-out;
+}
+
+.path .path-action:active {
+  transform: scale(0.96);
+}
+
+.path-action small {
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 0.72;
+}
+
+.path .path-action.is-new {
+  background: #b8385a;
+  color: #fff;
+}
+
+.path-list,
+.library-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 14px;
+  color: #b9c3ee;
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.library-back {
+  padding-left: 0;
+}
+
+/* Straight under the link back to the path. */
+.library-back:not([hidden]) ~ .library-title {
+  padding-top: 6px;
+}
+
+.library-back[hidden] {
+  display: none;
+}
+
+.library-back svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* On the path the mini player goes above it, clear of the place's own button. */
+[data-view="path"] .mini {
+  top: calc(var(--bar-top) + 58px);
+  bottom: auto;
 }
 
 /* The family build's own header (estate ADR-035 point 12). */
@@ -1013,32 +1321,117 @@ body[data-playing] .icon-pause {
   color: var(--label-2);
 }
 
-/* The listening view (B2): the same page once the story plays, the picture blurred behind
-   large lines, the one being read lit. */
+/* The listening view: the same page once the story plays. The picture is a stage, sharp,
+   with the sentence being read below it and the player under that; --stage-left is where the
+   sentence and the player start beside it on a wide screen. The light in the picture draws in
+   as --night goes from 0 to 1 over the story's second half, until only the moon is left. */
+.story-line,
+.story .story-moon,
+.story-whole-button {
+  display: none;
+}
+
 [data-listening] .story {
-  background: none;
+  --stage-left: 0px;
+  background: #050820;
 }
 
 [data-listening] .story-picture {
   position: fixed;
-  inset: -60px;
   z-index: -2;
-  height: auto;
-  -webkit-mask: none;
-  mask: none;
-  filter: blur(36px);
-}
-
-[data-listening] .story-picture img {
-  object-position: 50% 50%;
+  height: calc(100vh - var(--dock-space) - var(--line-space) + 24px);
+  height: calc(100svh - var(--dock-space) - var(--line-space) + 24px);
+  background: none;
+  -webkit-mask: linear-gradient(#000 82%, transparent);
+  mask: linear-gradient(#000 82%, transparent);
 }
 
 [data-listening] .story-veil {
+  --light: calc(130% - var(--night, 0) * 170%);
   display: block;
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(rgb(4 10 26 / 0.55), rgb(4 10 26 / 0.72) 30%, rgb(4 10 26 / 0.6) 62%, rgb(4 10 26 / 0.92));
+  background: radial-gradient(circle at 50% 42%, transparent var(--light), #050820 calc(var(--light) + 45%));
+  opacity: min(0.97, var(--night, 0) * 3);
+  pointer-events: none;
+}
+
+[data-listening] .story .story-moon {
+  display: block;
+  position: fixed;
+  z-index: -1;
+  top: calc(var(--bar-top) + 62px);
+  right: max(34px, env(safe-area-inset-right));
+  width: 84px;
+  height: 84px;
+  opacity: min(1, max(0, var(--night, 0) * 4 - 3));
+  filter: drop-shadow(0 0 18px rgb(255 233 174 / 0.5));
+}
+
+.story-moon circle {
+  fill: rgb(251 238 200 / 0.12);
+}
+
+.story-moon path {
+  fill: #fbeec8;
+}
+
+[data-listening] .story-line {
+  position: fixed;
+  z-index: 3;
+  left: var(--stage-left);
+  right: 0;
+  bottom: var(--dock-space);
+  display: grid;
+  place-items: center;
+  height: var(--line-space);
+  padding: 0 max(24px, env(safe-area-inset-right)) 0 max(24px, env(safe-area-inset-left));
+  font-family: var(--reading);
+  font-size: clamp(19px, 2.7vh, 30px);
+  line-height: 1.32;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 1px 12px #050820;
+  cursor: pointer;
+}
+
+.story-line span {
+  max-width: 34ch;
+  animation: line-in 0.45s ease both;
+}
+
+@keyframes line-in {
+  from { opacity: 0; }
+}
+
+[data-listening]:not([data-whole-text]) .story-text,
+[data-whole-text] .story-line {
+  display: none;
+}
+
+/* The whole text over the darkened picture, the paragraph being read lit. */
+[data-listening][data-whole-text] .story-veil {
+  background: #050820;
+  opacity: 0.8;
+}
+
+[data-listening][data-whole-text] .story-bar {
+  padding-bottom: 34px;
+  background: linear-gradient(#050820 58%, rgb(5 8 32 / 0));
+}
+
+[data-listening][data-whole-text] .story .story-moon {
+  display: none;
+}
+
+[data-listening] .story-whole-button {
+  display: grid;
+}
+
+.story-whole-button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--ground);
 }
 
 /* The story's own bar takes the header's place, so the header's language pill does not peek above it. */
@@ -1052,19 +1445,15 @@ body[data-playing] .icon-pause {
   left: 0;
   right: 0;
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  grid-template-columns: 40px minmax(0, 1fr) 40px 40px;
   padding: var(--bar-top) max(var(--edge), env(safe-area-inset-right)) 12px max(var(--edge), env(safe-area-inset-left));
-  background: linear-gradient(rgb(4 10 26 / 0.85), rgb(4 10 26 / 0));
+  padding-bottom: 40px;
+  background: linear-gradient(rgb(5 8 32 / 0.6), rgb(5 8 32 / 0));
+  pointer-events: none;
 }
 
-[data-listening] .story-bar .glass-button {
-  width: 36px;
-  height: 36px;
-}
-
-[data-listening] .story-bar .glass-button svg {
-  width: 19px;
-  height: 19px;
+[data-listening] .story-bar > * {
+  pointer-events: auto;
 }
 
 [data-listening] .story-bar-title {
@@ -1092,16 +1481,11 @@ body[data-playing] .icon-pause {
 
 [data-listening] .story-text {
   gap: 22px;
-  padding: 38vh 4px calc(var(--dock-space) + 18vh);
+  padding: 30vh 4px calc(var(--dock-space) + 18vh);
 }
 
 [data-listening] .story-text p {
-  color: var(--line-dim);
-  font-family: var(--system);
-  font-size: 27px;
-  line-height: 1.24;
-  font-weight: 700;
-  letter-spacing: -0.015em;
+  color: rgb(255 255 255 / 0.55);
   cursor: pointer;
 }
 
@@ -1113,13 +1497,17 @@ body[data-playing] .icon-pause {
 [data-listening] .dock {
   position: fixed;
   z-index: 4;
-  left: 0;
+  left: var(--stage-left);
   right: 0;
   bottom: 0;
   display: flex;
   flex-direction: column;
-  padding: 64px max(26px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
-  background: linear-gradient(rgb(4 10 26 / 0), rgb(4 10 26) 52px);
+  padding: 0 max(26px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(26px, env(safe-area-inset-left));
+}
+
+[data-listening][data-whole-text] .dock {
+  padding-top: 64px;
+  background: linear-gradient(rgb(5 8 32 / 0), #050820 52px);
 }
 
 .dock-track {
@@ -1367,11 +1755,81 @@ body[data-playing] .icon-pause {
   }
 }
 
+/* A tablet held upright: the whole picture, its sides fading into the night. */
+@media (min-width: 600px) and (max-width: 959px) and (min-height: 700px) {
+  body.stories-page {
+    --line-space: 10.5rem;
+  }
+
+  [data-listening] .story-picture {
+    left: 50%;
+    right: auto;
+    width: calc((100svh - var(--dock-space) - var(--line-space) + 24px) * 0.75);
+    transform: translateX(-50%);
+    -webkit-mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent), linear-gradient(#000 82%, transparent);
+    mask: linear-gradient(90deg, transparent, #000 14% 86%, transparent), linear-gradient(#000 82%, transparent);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
+  [data-listening] .story .story-moon {
+    right: 18%;
+  }
+}
+
+/* A phone on its side: the picture stands beside the sentence and the player, and on the path
+   the name beside its button. */
+@media (max-width: 959px) and (max-height: 500px) {
+  .path-sheet {
+    gap: 0;
+  }
+
+  .path-here {
+    flex-direction: row;
+    gap: 20px;
+  }
+
+  [data-listening] .story {
+    --stage-left: 40vw;
+  }
+
+  [data-listening] .story-picture {
+    inset: 0 auto 0 0;
+    width: var(--stage-left);
+    height: auto;
+    -webkit-mask: linear-gradient(90deg, #000 82%, transparent);
+    mask: linear-gradient(90deg, #000 82%, transparent);
+  }
+
+  [data-listening] .story-veil {
+    background: radial-gradient(circle at calc(var(--stage-left) / 2) 62%, transparent var(--light), #050820 calc(var(--light) + 45%));
+  }
+
+  [data-listening] .story .story-moon {
+    right: auto;
+    left: calc(var(--stage-left) * 0.6);
+  }
+
+  [data-listening] .story-bar-title {
+    padding-left: calc(var(--stage-left) - 60px);
+  }
+
+  [data-listening] .story-line {
+    top: calc(var(--bar-top) + 40px);
+    height: auto;
+  }
+
+  [data-listening][data-whole-text] .story-main {
+    padding-left: var(--stage-left);
+  }
+}
+
 /* Desktop: the library at 1080px, the hero text left and picture right, four covers a row;
    the listening view in two columns, picture and controls left, text right. */
 @media (min-width: 960px) {
   body.stories-page {
     --bar-rest: 28px;
+    --dock-space: 15rem;
   }
 
   .library-sky {
@@ -1464,7 +1922,7 @@ body[data-playing] .icon-pause {
   }
 
   /* The story page in two columns, the picture as a cover on the left and the text on the
-     right; the listening view keeps the columns and blurs the picture behind them. */
+     right; once it plays, the picture stands the height of the screen on the left. */
   .story-picture {
     display: none;
   }
@@ -1478,14 +1936,45 @@ body[data-playing] .icon-pause {
     right: max(40px, env(safe-area-inset-right));
   }
 
+  [data-listening] .story {
+    --stage-left: min(75vh, 52vw);
+  }
+
+  [data-listening] .story-picture {
+    inset: 0 auto 0 0;
+    width: var(--stage-left);
+    height: auto;
+    -webkit-mask: linear-gradient(90deg, #000 82%, transparent);
+    mask: linear-gradient(90deg, #000 82%, transparent);
+  }
+
+  [data-listening] .story-veil {
+    background: radial-gradient(circle at calc(var(--stage-left) / 2) 62%, transparent var(--light), #050820 calc(var(--light) + 45%));
+  }
+
+  [data-listening] .story .story-moon {
+    top: 13vh;
+    right: auto;
+    left: calc(var(--stage-left) * 0.68);
+    width: 110px;
+    height: 110px;
+  }
+
   [data-listening] .story-bar {
     top: 0;
     padding: var(--bar-top) 40px 16px;
-    grid-template-columns: 40px minmax(0, 1fr) 40px;
   }
 
   [data-listening] .story-bar-title {
-    visibility: hidden;
+    padding-left: calc(var(--stage-left) - 80px);
+    font-size: 17px;
+  }
+
+  [data-listening] .story-line {
+    top: 0;
+    bottom: var(--dock-space);
+    height: auto;
+    font-size: clamp(26px, 3.7vh, 40px);
   }
 
   .story-main {
@@ -1514,8 +2003,22 @@ body[data-playing] .icon-pause {
     box-shadow: 0 30px 70px rgb(0 0 0 / 0.55), inset 0 0 0 0.5px rgb(255 255 255 / 0.14);
   }
 
-  .story-head,
-  [data-listening] .story-head {
+  [data-listening] .story-main {
+    display: block;
+    max-width: none;
+    padding: 0 60px 0 calc(var(--stage-left) + 60px);
+  }
+
+  [data-listening] .story-side {
+    position: static;
+    height: auto;
+  }
+
+  [data-listening] .story-cover {
+    display: none;
+  }
+
+  .story-head {
     display: block;
     padding-top: 26px;
   }
@@ -1533,36 +2036,13 @@ body[data-playing] .icon-pause {
     font-size: 22px;
   }
 
-  [data-listening] .story-start,
-  [data-listening] .story-no-reading {
-    display: none;
-  }
-
   [data-listening] .dock {
-    position: static;
-    padding: 0;
-    background: none;
-  }
-
-  [data-listening] .dock-controls {
-    justify-content: flex-start;
-    gap: 40px;
-    margin-left: 40px;
-  }
-
-  [data-listening] .dock-ai {
-    text-align: left;
+    padding: 0 max(60px, env(safe-area-inset-right)) 44px 60px;
   }
 
   [data-listening] .story-text {
-    gap: 30px;
-    padding: 45vh 0;
-  }
-
-  [data-listening] .story-text p {
-    font-size: 40px;
-    line-height: 1.22;
-    letter-spacing: -0.02em;
+    max-width: 44rem;
+    padding-top: 24vh;
   }
 
   .sleep-sheet {
@@ -1590,14 +2070,6 @@ body[data-playing] .icon-pause {
   .mini { background: rgb(24 34 58); }
   .sleep-sheet { background: var(--sheet-solid); }
 
-  [data-listening] .story-picture {
-    filter: none;
-    opacity: 0.35;
-  }
-
-  [data-listening] .story-veil {
-    background: rgb(4 10 26 / 0.9);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1610,5 +2082,14 @@ body[data-playing] .icon-pause {
 
   .story-card:active {
     transform: none;
+  }
+
+  .path-curtain img,
+  .path-here {
+    transition: none;
+  }
+
+  .story-line span {
+    animation: none;
   }
 }

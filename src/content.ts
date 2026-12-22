@@ -11,6 +11,10 @@ export const ART_MAX_BYTES = 200 * 1024;
 export const WEBP_MAX_BYTES = 400 * 1024;
 /** The sizes a raster picture may have: the SVG frame, once or twice over. */
 const WEBP_SIZES = ['600x800', '1200x1600'];
+/** A path picture's file name under `<content>/path/`. */
+const PATH_FILE = /^[a-z0-9-]+\.webp$/;
+/** The longest side of a path picture, in pixels: a sheet of the walker's steps. */
+const PATH_MAX_SIDE = 4096;
 /** A name a child's story is credited to, as the shelf shows it. */
 const AUTHOR_MAX = 40;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -175,9 +179,155 @@ export function parseCompose(value: unknown): Compose {
   return { cast: choices(raw.cast, 'compose.cast'), places: choices(raw.places, 'compose.places'), kinds: choices(raw.kinds, 'compose.kinds') };
 }
 
+/** A part of a picture, each side a share of the view's height, from the picture's top left. */
+export interface PathArea {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** One stretch of the path: its picture and what the app needs to know of it. */
+export interface PathPlace {
+  readonly picture: string;
+  /** How far below the view's top the path runs, at even steps from the place's left edge to its right. */
+  readonly ground: readonly number[];
+  /** Where the walker stops, from the place's middle. */
+  readonly stand: number;
+  /** Where the moon rests here, its middle from the place's middle and from the view's top; null leaves it in the sky. */
+  readonly moon: { readonly x: number; readonly y: number } | null;
+}
+
+/** A row of the walker's pictures, side by side in one file. */
+export interface PathFrames {
+  readonly picture: string;
+  readonly frames: number;
+}
+
+export type PathPhase = 'full' | 'new' | 'waxing' | 'waning';
+
+/** The path (docs/content.md): lengths are shares of the view's height, pictures file names, or addresses once built. */
+export interface StoryPath {
+  /** From one place's middle to the next one's. */
+  readonly step: number;
+  /** How far a place's picture lies over the one before; its left edge fades in over that. */
+  readonly overlap: number;
+  readonly places: Readonly<Record<string, PathPlace>>;
+  /** A place for a story without its own, whose picture hangs in `frame`. */
+  readonly plain: PathPlace & { readonly frame: PathArea };
+  /** The path's end, where a new story waits on the stage behind the curtain. */
+  readonly theatre: PathPlace & { readonly stage: PathArea };
+  /** Before the first place and after the last. */
+  readonly wood: PathPlace;
+  /** Repeating strips, the farthest first; one faster than the path (1) passes in front of it. */
+  readonly strips: readonly { readonly picture: string; readonly width: number; readonly speed: number }[];
+  /** Half of the curtain, the right one. */
+  readonly curtain: string;
+  readonly moon: { readonly picture: string; readonly size: number; readonly says: Readonly<Record<PathPhase, string>> | null };
+  readonly walker: { readonly size: number; readonly foot: number; readonly stride: number; readonly walk: PathFrames; readonly rest: PathFrames };
+}
+
+function share(value: unknown, where: string, least = 0): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < least || value > 4) throw new ContentError(`${where} is not a number from ${String(least)} to 4`);
+  return value;
+}
+
+function pathFile(value: unknown, where: string): string {
+  const name = text(value, where);
+  if (!PATH_FILE.test(name)) throw new ContentError(`${where} "${name}" is not ${String(PATH_FILE)}`);
+  return name;
+}
+
+function area(value: unknown, where: string): PathArea {
+  const raw = object(value, where);
+  const side = (name: string) => share(raw[name], `${where}.${name}`);
+  return { left: side('left'), top: side('top'), width: side('width'), height: side('height') };
+}
+
+function pathPlace(value: unknown, where: string): PathPlace {
+  const raw = object(value, where);
+  if (!Array.isArray(raw.ground) || raw.ground.length < 2) throw new ContentError(`${where}.ground is not a list of two or more heights`);
+  const ground = raw.ground.map((height, index) => share(height, `${where}.ground[${String(index)}]`));
+  let moon: PathPlace['moon'] = null;
+  if (raw.moon !== undefined) {
+    const at = object(raw.moon, `${where}.moon`);
+    moon = { x: share(at.x, `${where}.moon.x`, -4), y: share(at.y, `${where}.moon.y`) };
+  }
+  return { picture: pathFile(raw.picture, `${where}.picture`), ground, stand: share(raw.stand, `${where}.stand`, -4), moon };
+}
+
+function pathFrames(value: unknown, where: string): PathFrames {
+  const raw = object(value, where);
+  if (typeof raw.frames !== 'number' || !Number.isInteger(raw.frames) || raw.frames < 1 || raw.frames > 24) throw new ContentError(`${where}.frames is not a whole number from 1 to 24`);
+  return { picture: pathFile(raw.picture, `${where}.picture`), frames: raw.frames };
+}
+
+/** `path.json`, checked: the family build's only, since its pictures are the family's. */
+export function parsePath(value: unknown): StoryPath {
+  const raw = object(value, 'path');
+  const places = Object.entries(object(raw.places, 'path.places')).map(([route, place]): [string, PathPlace] => {
+    if (!ROUTE.test(route)) throw new ContentError(`path.places has "${route}", which is not ${String(ROUTE)}`);
+    return [route, pathPlace(place, `path.places.${route}`)];
+  });
+  if (!Array.isArray(raw.strips)) throw new ContentError('path.strips is not a list');
+  const strips = raw.strips.map((value, index) => {
+    const where = `path.strips[${String(index)}]`;
+    const strip = object(value, where);
+    return { picture: pathFile(strip.picture, `${where}.picture`), width: share(strip.width, `${where}.width`, 0.1), speed: share(strip.speed, `${where}.speed`) };
+  });
+  const moon = object(raw.moon, 'path.moon');
+  const says = moon.says === undefined ? null : object(moon.says, 'path.moon.says');
+  const walker = object(raw.walker, 'path.walker');
+  return {
+    step: share(raw.step, 'path.step', 0.1),
+    overlap: share(raw.overlap, 'path.overlap'),
+    places: Object.fromEntries(places),
+    plain: { ...pathPlace(raw.plain, 'path.plain'), frame: area(object(raw.plain, 'path.plain').frame, 'path.plain.frame') },
+    theatre: { ...pathPlace(raw.theatre, 'path.theatre'), stage: area(object(raw.theatre, 'path.theatre').stage, 'path.theatre.stage') },
+    wood: pathPlace(raw.wood, 'path.wood'),
+    strips,
+    curtain: pathFile(raw.curtain, 'path.curtain'),
+    moon: {
+      picture: pathFile(moon.picture, 'path.moon.picture'),
+      size: share(moon.size, 'path.moon.size'),
+      says: says && { full: text(says.full, 'path.moon.says.full'), new: text(says.new, 'path.moon.says.new'), waxing: text(says.waxing, 'path.moon.says.waxing'), waning: text(says.waning, 'path.moon.says.waning') },
+    },
+    walker: {
+      size: share(walker.size, 'path.walker.size'),
+      foot: share(walker.foot, 'path.walker.foot'),
+      stride: share(walker.stride, 'path.walker.stride', 0.01),
+      walk: pathFrames(walker.walk, 'path.walker.walk'),
+      rest: pathFrames(walker.rest, 'path.walker.rest'),
+    },
+  };
+}
+
+/** The path as one build ships it: places only for the stories it holds, and each picture's
+ *  file name changed to what `address` gives for it. */
+export function buildPath(path: StoryPath, routes: ReadonlySet<string>, address: (file: string) => string): StoryPath {
+  const at = <T extends { readonly picture: string }>(part: T): T => ({ ...part, picture: address(part.picture) });
+  return {
+    ...path,
+    places: Object.fromEntries(Object.entries(path.places).filter(([route]) => routes.has(route)).map(([route, place]) => [route, at(place)])),
+    plain: at(path.plain),
+    theatre: at(path.theatre),
+    wood: at(path.wood),
+    strips: path.strips.map(at),
+    curtain: address(path.curtain),
+    moon: at(path.moon),
+    walker: { ...path.walker, walk: at(path.walker.walk), rest: at(path.walker.rest) },
+  };
+}
+
 /** The stories a build holds: the public one only those marked published. */
 export function storiesFor(build: BuildName, catalog: Catalog): readonly CatalogEntry[] {
   return build === 'public' ? catalog.stories.filter((story) => story.published !== null) : catalog.stories;
+}
+
+/** In the order they were told; stories of one day, or told in a season, keep the catalog's order. */
+export function byTold<T extends { readonly told: string }>(stories: readonly T[]): T[] {
+  const day = ({ told }: T) => told.replace('spring', '03').replace('summer', '06').replace('autumn', '09').replace('winter', '12');
+  return [...stories].sort((a, b) => (day(a) < day(b) ? -1 : day(a) > day(b) ? 1 : 0));
 }
 
 // The picture check (docs/content.md, estate ADR-031 point 13). The files are served from the app's
@@ -280,34 +430,70 @@ export function checkArt(svg: string, where: string): void {
   for (const id of references) if (!ids.has(id)) fail(`url(#${id}) names no id in the file`);
 }
 
-/** Checks a raster picture, a child's story's (estate ADR-037), and throws a ContentError
- *  naming the first problem: size, a RIFF WEBP file of exactly one VP8 or VP8L image whose
- *  header gives one of the contract's sizes. Only the bytes the browser reads to decode it
- *  are trusted: a file with any other chunk (VP8X with its metadata, animation) fails. */
-export function checkWebp(bytes: Uint8Array, where: string): void {
-  const fail = (problem: string): never => { throw new ContentError(`${where}: ${problem}`); };
+type Fail = (problem: string) => never;
+
+/** The chunks of a RIFF WEBP file, in order, each with where its bytes start. */
+function webpChunks(bytes: Uint8Array, view: DataView, fail: Fail): { name: string; at: number; size: number }[] {
   if (bytes.byteLength > WEBP_MAX_BYTES) fail(`over ${String(WEBP_MAX_BYTES)} bytes`);
   const ascii = (from: number, length: number) => String.fromCharCode(...bytes.subarray(from, from + length));
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (bytes.byteLength < 30 || ascii(0, 4) !== 'RIFF' || ascii(8, 4) !== 'WEBP') fail('not a WEBP file');
   if (view.getUint32(4, true) + 8 !== bytes.byteLength) fail('the RIFF size is not the file\'s');
-  const chunk = ascii(12, 4);
-  const chunkSize = view.getUint32(16, true);
-  if (20 + chunkSize + (chunkSize % 2) !== bytes.byteLength) fail(`the ${chunk} chunk is not the file's only one`);
-  let width = 0;
-  let height = 0;
-  if (chunk === 'VP8 ') {
-    if (((bytes[20] ?? 1) & 1) !== 0 || bytes[23] !== 0x9d || bytes[24] !== 0x01 || bytes[25] !== 0x2a) fail('a VP8 image that is not one key frame with its start code');
-    width = view.getUint16(26, true) & 0x3fff;
-    height = view.getUint16(28, true) & 0x3fff;
-  } else if (chunk === 'VP8L') {
-    if (bytes[20] !== 0x2f) fail('a VP8L image without its signature');
-    const bits = view.getUint32(21, true);
-    if (bits >>> 29 !== 0) fail('a VP8L image of an unknown version');
-    width = (bits & 0x3fff) + 1;
-    height = ((bits >>> 14) & 0x3fff) + 1;
-  } else {
-    fail(`the chunk "${chunk}" is not VP8 or VP8L`);
+  const chunks: { name: string; at: number; size: number }[] = [];
+  for (let at = 12; at < bytes.byteLength;) {
+    if (at + 8 > bytes.byteLength) fail('a chunk without its header');
+    const size = view.getUint32(at + 4, true);
+    chunks.push({ name: ascii(at, 4), at: at + 8, size });
+    at += 8 + size + (size % 2);
+    if (at > bytes.byteLength) fail('a chunk that ends after the file');
   }
-  if (!WEBP_SIZES.includes(`${String(width)}x${String(height)}`)) fail(`${String(width)}x${String(height)} is not one of ${WEBP_SIZES.join(', ')}`);
+  return chunks;
+}
+
+/** The size of a VP8 or VP8L image, from its own header: only the bytes the browser reads to decode it. */
+function webpSize(bytes: Uint8Array, view: DataView, { name, at, size }: { name: string; at: number; size: number }, fail: Fail): [number, number] {
+  if (size < 10) fail(`a ${name} chunk without its header`);
+  if (name === 'VP8 ') {
+    if (((bytes[at] ?? 1) & 1) !== 0 || bytes[at + 3] !== 0x9d || bytes[at + 4] !== 0x01 || bytes[at + 5] !== 0x2a) fail('a VP8 image that is not one key frame with its start code');
+    return [view.getUint16(at + 6, true) & 0x3fff, view.getUint16(at + 8, true) & 0x3fff];
+  }
+  if (name !== 'VP8L') fail(`the chunk "${name}" is not VP8 or VP8L`);
+  if (bytes[at] !== 0x2f) fail('a VP8L image without its signature');
+  const bits = view.getUint32(at + 1, true);
+  if (bits >>> 29 !== 0) fail('a VP8L image of an unknown version');
+  return [(bits & 0x3fff) + 1, ((bits >>> 14) & 0x3fff) + 1];
+}
+
+const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+/** Checks a story's raster picture and throws a ContentError naming the first problem: size,
+ *  and a RIFF WEBP file of exactly one VP8 or VP8L image of one of the contract's sizes. A
+ *  file with any other chunk (VP8X with its metadata, animation) fails. */
+export function checkWebp(bytes: Uint8Array, where: string): void {
+  const fail: Fail = (problem) => { throw new ContentError(`${where}: ${problem}`); };
+  const view = viewOf(bytes);
+  const [chunk, ...more] = webpChunks(bytes, view, fail);
+  if (!chunk || more.length) return fail(`the ${chunk?.name ?? ''} chunk is not the file's only one`);
+  const size = webpSize(bytes, view, chunk, fail).join('x');
+  if (!WEBP_SIZES.includes(size)) fail(`${size} is not one of ${WEBP_SIZES.join(', ')}`);
+}
+
+/** Checks a path picture: as a story's, of any size up to PATH_MAX_SIDE, and it may see
+ *  through, which takes the extended form: a VP8X header with the alpha flag alone, then the
+ *  alpha and the image, and nothing else. */
+export function checkPathWebp(bytes: Uint8Array, where: string): void {
+  const fail: Fail = (problem) => { throw new ContentError(`${where}: ${problem}`); };
+  const view = viewOf(bytes);
+  const chunks = webpChunks(bytes, view, fail);
+  const names = chunks.map(({ name }) => name).join(' ');
+  if (!['VP8 ', 'VP8L', 'VP8X ALPH VP8 ', 'VP8X VP8L', 'VP8X VP8 '].includes(names)) fail(`the chunks "${names}" are not one image with its alpha`);
+  const extended = chunks[0]?.name === 'VP8X' ? chunks[0] : null;
+  if (extended && ((bytes[extended.at] ?? 0) & ~0x10) !== 0) fail('a VP8X header with more than the alpha flag');
+  const image = chunks[chunks.length - 1];
+  if (!image) return fail('no image');
+  const [width, height] = webpSize(bytes, view, image, fail);
+  if (width > PATH_MAX_SIDE || height > PATH_MAX_SIDE) fail(`${String(width)}x${String(height)} is over ${String(PATH_MAX_SIDE)} on a side`);
+  if (extended) {
+    const canvas = [4, 7].map((offset) => (view.getUint32(extended.at + offset, true) & 0xffffff) + 1);
+    if (canvas[0] !== width || canvas[1] !== height) fail('a VP8X header whose size is not the image\'s');
+  }
 }

@@ -8,6 +8,8 @@ export const SAVED_PREFIX = 'saved/';
 export const AUDIO_FILE = /^([0-9a-f]{64})\.m4a$/;
 /** The compose view's address in the family build, which a failed story's notice opens. */
 export const COMPOSE_HASH = '#uus-jutt';
+/** The list's address in a build that opens on the path (docs/decisions/003). */
+export const LIST_HASH = '#koik-jutud';
 
 export const audioUrl = (base: string, sha: string) => `${base}${AUDIO_PREFIX}${sha}.m4a`;
 export const savedUrl = (base: string, sha: string) => `${base}${SAVED_PREFIX}${sha}.m4a`;

@@ -21,6 +21,9 @@
 
   <main class="stories-app">
     <section class="library" aria-labelledby="series-title">
+      <a class="library-back" href="./" data-story-close hidden data-library-back>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg><span data-i18n="pathLabel">Juttude rada</span>
+      </a>
       <div class="hero" data-hero></div>
       <h1 class="library-title" id="series-title" lang="et">Jänkujutud</h1>
       <div class="cards" data-cards></div>
@@ -34,8 +37,9 @@
     <article class="story" aria-labelledby="story-title">
       <div class="story-picture" aria-hidden="true" data-story-picture></div>
       <div class="story-veil" aria-hidden="true"></div>
+      <svg class="story-moon" viewBox="0 0 100 100" aria-hidden="true" focusable="false"><circle cx="50" cy="50" r="46"/><path data-story-moon /></svg>
       <div class="story-bar">
-        <a class="glass-button story-back" href="./" aria-label="Jänkujutud" data-i18n-aria="back" data-story-close>
+        <a class="glass-button story-back" href="./" aria-label="Tagasi" data-i18n-aria="back" data-story-close>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>
         </a>
         <span class="story-bar-title" lang="et" aria-hidden="true" data-story-title></span>
@@ -46,6 +50,9 @@
             <span class="visually-hidden" data-save-label>Hoia telefonis</span>
           </button>
         </span>
+        <button class="glass-button story-whole-button" type="button" aria-label="Kogu tekst" aria-pressed="false" data-i18n-aria="wholeText" data-whole-button>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 6.5h14M5 12h14M5 17.5h9"/></svg>
+        </button>
         <button class="glass-button story-sleep-button" type="button" aria-label="Unetaimer" aria-haspopup="dialog" data-i18n-aria="sleepTimer" data-sleep-open>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19.5 14.6A7.8 7.8 0 0 1 9.4 4.5a7.8 7.8 0 1 0 10.1 10.1z"/></svg>
         </button>
@@ -92,6 +99,7 @@
           </section>
         </div>
 
+        <p class="story-line" lang="et" aria-hidden="true" data-story-line></p>
         <div class="story-text" lang="et" data-story-text></div>
       </div>
     </article>
