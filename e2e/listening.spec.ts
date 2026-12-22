@@ -43,6 +43,13 @@ test('playing a story turns its page into the listening view, and pausing keeps 
   await expect(page.locator('.dock')).toBeVisible();
   await expect(page.locator('.story-line')).toBeVisible();
   await expect(page.locator('.story-line')).not.toBeEmpty();
+  // The sentence changes every few seconds, so a screen reader is not told of each one.
+  await expect(page.locator('.story-line')).toHaveAttribute('aria-hidden', 'true');
+  await expect(page.locator('.dock-ai')).toBeVisible();
+  const night = () => page.locator('.story').evaluate((story) => Number(getComputedStyle(story).getPropertyValue('--night')));
+  expect(await night()).toBe(0);
+  await page.locator('[data-player-seek]').evaluate((seek: HTMLInputElement) => { seek.value = String(Number(seek.max) * 0.8); seek.dispatchEvent(new Event('input')); });
+  await expect.poll(night).toBeGreaterThan(0.5);
   await expect(page.locator('.story-text')).toBeHidden();
   await page.locator('[data-whole-button]').click();
   await expect(page.locator('.story-line')).toBeHidden();

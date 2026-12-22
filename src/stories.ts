@@ -10,7 +10,7 @@ import { timedLines, type Line } from './lines.ts';
 import { litPath, moonPhase } from './moon.ts';
 import { audioUrl, LIST_HASH, savedUrl } from './offline-names.ts';
 import type { OfflineStore } from './offline.ts';
-import { PATH_STORIES, startPath, type PathView } from './path.ts';
+import { startPath, type PathView } from './path.ts';
 import { localPositions, positionFor, savePosition, SAVE_EVERY_MS } from './resume.ts';
 import { COUNTS, DIM_SECONDS, startSleep } from './sleep.ts';
 
@@ -165,8 +165,8 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   items.forEach((item) => { void textOf(item).catch(() => {}); });
   const itemOf = (route: string) => items.find((item) => item.entry.route === route);
   const itemAt = (hash: string) => itemOf(hash.slice(1));
-  // What plays after what: the library's order, or on a path the order they were told in.
-  const chain = path ? byTold(ordered).flatMap(({ route }) => itemOf(route) ?? []) : items;
+  // What plays after what: the library's order, or with a path its places, after the older stories not on it.
+  let chain = path ? byTold(ordered).flatMap(({ route }) => itemOf(route) ?? []) : items;
 
   let open: Item | null = null;
   let duration = 0;
@@ -353,7 +353,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
    *  path's end, where it opens, the first on it. */
   function nextStory(): Item | null {
     const at = open ? chain.indexOf(open) : -1;
-    const round = path ? chain.slice(-PATH_STORIES).filter((item) => item !== open) : [];
+    const round = chain.filter((item) => item !== open && pathView?.routes.includes(item.entry.route));
     return [...chain.slice(at + 1), ...round].find((item) => item.entry.audio !== null) ?? null;
   }
 
@@ -646,6 +646,8 @@ export function startStories({ base, stories: entries, text, offline, composeHas
         if (item.entry.audio) play();
       },
     });
+    const { routes } = pathView;
+    chain = [...chain.filter(({ entry }) => !routes.includes(entry.route)), ...routes.flatMap((route) => itemOf(route) ?? [])];
   }
   // The first entry has nothing of the app's behind it; a reload keeps what it had.
   if (window.history.state === null) stamp(null);

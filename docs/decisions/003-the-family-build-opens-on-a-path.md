@@ -28,6 +28,9 @@ what they and their parent wanted to go on with.
 5. **The browser's own scrolling moves it.** The pictures follow the scroll
    position by `transform`, and only those near the screen are laid out.
 
+6. **It opens at the story left unfinished**, else at the newest. When a new
+   story waits, one left more than a day ago gives way to it.
+
 ## Alternatives considered
 
 - **One long picture of the whole path:** a new story means drawing it all

@@ -10,7 +10,7 @@ import { storage } from './storage.ts';
 import type { BuiltStory } from './stories.ts';
 
 /** How many of the latest stories stand on the path; the list holds them all. */
-export const PATH_STORIES = 12;
+const PATH_STORIES = 12;
 const KNOWN_KEY = 'unejanku:v1:known';
 const BLINK_EVERY_MS = 5200;
 /** An unfinished story older than this gives way to a new one. */
@@ -63,6 +63,8 @@ export interface PathOptions {
 }
 
 export interface PathView {
+  /** The stories on the path, in the order of their places. */
+  readonly routes: readonly string[];
   readonly show: () => void;
   readonly hide: () => void;
   readonly showLabels: () => void;
@@ -106,7 +108,7 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     return own ? { place: own, story, element: placeElement(own) } : { place: path.plain, story, element: placeElement(path.plain, hung(story, path.plain.frame, 'path-frame')) };
   }
 
-  const stops: Stop[] = options.stories.filter((story) => story !== waiting).slice(-PATH_STORIES).map(stopFor);
+  const stops: Stop[] = options.stories.filter((story) => story !== waiting).slice(waiting ? 1 - PATH_STORIES : -PATH_STORIES).map(stopFor);
   const curtain = make('div', 'path-curtain', ...['left', 'right'].map((side) => {
     const half = make('img', `path-curtain-${side}`);
     half.src = path.curtain;
@@ -476,6 +478,7 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
   }
 
   return {
+    routes: stops.flatMap(({ story }) => (story ? [story.route] : [])),
     show() {
       if (!stops.length) return;
       shown = true;

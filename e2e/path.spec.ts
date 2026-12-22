@@ -139,6 +139,28 @@ test('a new story played by the sleep counter is new no longer, and closes to it
   await expect(page.locator('.path-curtain')).toHaveClass(/is-open/);
 });
 
+test('of two new stories the newest reading waits, and the sleep counter goes on from its place at the end', async ({ page }) => {
+  await muted(page);
+  await knowsAllBut(page, first.route, second.route);
+  await page.addInitScript((key) => { localStorage.setItem(key, JSON.stringify({ count: 2, dim: false })); }, SLEEP_KEY);
+  await page.goto(`${PATH_URL}/`);
+  await expect(title(page)).toHaveText('Uus jutt');
+  await page.locator('.path-walk').press('Home');
+  await expect(title(page)).toHaveText(first.title);
+  await page.goto(`${PATH_URL}/#${second.route}`);
+  await page.locator('[data-story-play]').click();
+  await expect(view(page)).toHaveAttribute('data-playing', '');
+  await toItsEnd(page);
+  await expect(page).toHaveURL(new RegExp(`#${first.route}$`), { timeout: 10_000 });
+});
+
+test('a browser that stores nothing opens on the path without a curtain', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get: () => { throw new Error('blocked'); } }); });
+  await page.goto(`${PATH_URL}/`);
+  await expect(title(page)).toHaveText(newest.title);
+  await expect(page.locator('.path-curtain')).toHaveCount(0);
+});
+
 test('the empty stage at the end leads to making up a story, and the first visit has no curtain', async ({ page }) => {
   await page.goto(`${PATH_URL}/`);
   await expect(page.locator('.path-curtain')).toHaveCount(0);
