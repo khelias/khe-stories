@@ -29,8 +29,7 @@ worker deciding by URL). The content contract is
   `checkArt` among them: the allowlist every story picture passes
   ([estate ADR-031](https://github.com/khelias/khe-architecture/blob/main/decisions/031-stories-public-app-private-stories-audio-outside-git.md)
   point 13),
-  and `checkWebp` for the raster pictures of the children's shelf
-  ([estate ADR-037](https://github.com/khelias/khe-architecture/blob/main/decisions/037-childrens-stories-are-made-by-an-unattended-job.md)).
+  and `checkWebp` for the raster ones.
 - `src/art.ts` - a story's picture as an `<img>`; `src/art/night.svg` is the
   fallback scene for a story without one.
 - `src/compose.ts` - the compose view, `#uus-jutt`, in the family build only
