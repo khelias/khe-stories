@@ -1,12 +1,16 @@
-// The Unejänku player: the library of stories, the story page and, once it plays, the same
-// page as the listening view, with the paragraph being read lit. The stories come from the
+// The Unejänku player: the library of stories (behind the path, path.ts, where the build has
+// one), the story page and, once it plays, the same page as the listening view: the picture
+// sharp, the sentence being read below it, and the whole text one tap away with its paragraph lit. The stories come from the
 // build's catalog (`virtual:stories`, docs/content.md); paragraph starts are seconds into the
 // audio. The sleep counter (sleep.ts) chains the next story when one ends.
 import { drawTile, pictureImage, renderArt } from './art.ts';
 import { fill as fillTemplate, type CopyKey } from './copy.ts';
-import type { CatalogEntry, Paragraph, Story } from './content.ts';
-import { audioUrl, savedUrl } from './offline-names.ts';
+import { byTold, type CatalogEntry, type Paragraph, type Story, type StoryPath } from './content.ts';
+import { timedLines, type Line } from './lines.ts';
+import { litPath, moonPhase } from './moon.ts';
+import { audioUrl, LIST_HASH, savedUrl } from './offline-names.ts';
 import type { OfflineStore } from './offline.ts';
+import { PATH_STORIES, startPath, type PathView } from './path.ts';
 import { localPositions, positionFor, savePosition, SAVE_EVERY_MS } from './resume.ts';
 import { COUNTS, DIM_SECONDS, startSleep } from './sleep.ts';
 
@@ -104,6 +108,8 @@ export interface StoriesOptions {
   readonly offline: OfflineStore;
   /** The compose view's hash in the family build, which also keeps the shelf showing; else null. */
   readonly composeHash: string | null;
+  /** The path the build opens on, with the library at LIST_HASH; null opens on the library. */
+  readonly path: StoryPath | null;
 }
 
 export interface Stories {
@@ -111,7 +117,7 @@ export interface Stories {
   readonly showLabels: () => void;
 }
 
-export function startStories({ base, stories: entries, text, offline, composeHash }: StoriesOptions): Stories {
+export function startStories({ base, stories: entries, text, offline, composeHash, path }: StoriesOptions): Stories {
   const body = document.body;
   const audio = need<HTMLAudioElement>('[data-story-audio]');
   const seek = need<HTMLInputElement>('[data-player-seek]');
@@ -141,6 +147,9 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   const sheet = need<HTMLDialogElement>('[data-sleep-sheet]');
   const dimSwitch = need<HTMLButtonElement>('[data-sleep-dim]');
   const dim = need<HTMLElement>('[data-dim]');
+  const lineBox = need<HTMLElement>('[data-story-line]');
+  const wholeButton = need<HTMLButtonElement>('[data-whole-button]');
+  const story = need<HTMLElement>('.story');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const sleep = startSleep();
   // A refused play() (no AAC support, or a pause right after) leaves the button on play, as
@@ -154,13 +163,19 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   // Every text up front: a few KB each, and ready when a card is tapped.
   const textOf = (item: Item) => (item.text ??= loadText(item.entry));
   items.forEach((item) => { void textOf(item).catch(() => {}); });
-  const itemAt = (hash: string) => items.find((item) => `#${item.entry.route}` === hash);
+  const itemOf = (route: string) => items.find((item) => item.entry.route === route);
+  const itemAt = (hash: string) => itemOf(hash.slice(1));
+  // What plays after what: the library's order, or on a path the order they were told in.
+  const chain = path ? byTold(ordered).flatMap(({ route }) => itemOf(route) ?? []) : items;
 
   let open: Item | null = null;
   let duration = 0;
   let starts: number[] = [];
   let paragraphs: HTMLParagraphElement[] = [];
   let current = -1;
+  let lines: Line[] = [];
+  let line = -1;
+  let pathView: PathView | null = null;
   let pendingResume: number | null = null;
   let lastSaved = 0;
   let saving = false;
@@ -173,10 +188,11 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   const minutes = (key: CopyKey, seconds: number) => fillTemplate(text(key), { n: Math.max(1, Math.round(seconds / 60)) });
   const resumeAt = ({ entry }: Item) => (entry.duration === null ? null : positionFor(localPositions.read(entry.route), entry.duration));
 
-  /** The hero: the first story in library order that can be resumed, else the first. */
+  /** The hero: the first story in library order that can be resumed, else the first. Behind a
+   *  path there is none: the path opened at that story already, and the list shows them all. */
   function placeCards(): void {
-    const next = items.find((item) => resumeAt(item)) ?? items[0] ?? null;
-    if (next === heroItem && hero.firstChild) return;
+    const next = path ? null : (items.find((item) => resumeAt(item)) ?? items[0] ?? null);
+    if (next === heroItem && list.firstChild) return;
     heroItem = next;
     items.forEach((item) => { item.card.classList.toggle('is-hero', item === next); });
     if (next) hero.replaceChildren(next.card);
@@ -226,6 +242,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     storyLength.textContent = position ? resumeLabel(position.t) : open?.entry.duration ? minutes('minutes', open.entry.duration) : '';
     playButtons.forEach((button) => { button.setAttribute('aria-label', text(audio.paused ? 'play' : 'pause')); });
     showSave();
+    pathView?.showLabels();
   }
 
   function remember(): void {
@@ -266,17 +283,49 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     left.textContent = `−${clock(duration - time)}`;
     if (!mini.hidden) miniTime.textContent = `${clock(time)} / ${clock(duration)}`;
     showDim(time);
+    showNight(time);
 
     if (!audio.paused && Date.now() - lastSaved >= SAVE_EVERY_MS) remember();
     if (!body.hasAttribute('data-started')) return;
+    showLine(time);
     let index = 0;
     while (index + 1 < starts.length && (starts[index + 1] ?? Infinity) <= time) index += 1;
     if (index === current) return;
     current = index;
     paragraphs.forEach((paragraph, i) => { paragraph.classList.toggle('is-current', i === index); });
-    if (!audio.paused && inStory()) {
-      paragraphs[index]?.scrollIntoView({ block: body.hasAttribute('data-listening') ? 'center' : 'start', behavior: reducedMotion.matches ? 'auto' : 'smooth' });
-    }
+    if (!audio.paused && inStory()) followText('smooth');
+  }
+
+  /** Brings the paragraph being read to the middle, where the text is on the screen. */
+  function followText(behavior: ScrollBehavior): void {
+    if (body.hasAttribute('data-listening') && !body.hasAttribute('data-whole-text')) return;
+    paragraphs[current]?.scrollIntoView({ block: body.hasAttribute('data-listening') ? 'center' : 'start', behavior: reducedMotion.matches ? 'auto' : behavior });
+  }
+
+  function showLine(time: number): void {
+    const index = lines.findLastIndex(({ start }) => start <= time);
+    if (index === line) return;
+    line = index;
+    // A new node each time, so its fade in starts again.
+    const words = document.createElement('span');
+    words.textContent = lines[index]?.text ?? '';
+    lineBox.replaceChildren(words);
+  }
+
+  /** Over the story's second half the light in the picture draws in, until only the moon is left. */
+  function showNight(time: number): void {
+    const night = duration > 0 ? Math.min(1, Math.max(0, (time / duration - 0.5) / 0.48)) : 0;
+    story.style.setProperty('--night', night.toFixed(3));
+  }
+
+  wholeButton.addEventListener('click', () => { showWholeText(!body.hasAttribute('data-whole-text')); });
+  lineBox.addEventListener('click', () => { showWholeText(true); });
+  function showWholeText(whole: boolean): void {
+    if (whole === body.hasAttribute('data-whole-text')) return;
+    body.toggleAttribute('data-whole-text', whole);
+    wholeButton.setAttribute('aria-pressed', String(whole));
+    if (whole) followText('auto');
+    else window.scrollTo(0, 0);
   }
 
   function showDuration(): void {
@@ -300,10 +349,12 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     if (!mini.hidden) miniTime.textContent = `${clock(audio.currentTime)} / ${clock(duration)}`;
   }
 
-  /** The next story in library order that has audio, after the open one; none at the end. */
+  /** The next story that has audio, after the open one; at the library's end none, and at the
+   *  path's end, where it opens, the first on it. */
   function nextStory(): Item | null {
-    const at = open ? items.indexOf(open) : -1;
-    return items.slice(at + 1).find((item) => item.entry.audio !== null) ?? null;
+    const at = open ? chain.indexOf(open) : -1;
+    const round = path ? chain.slice(-PATH_STORIES).filter((item) => item !== open) : [];
+    return [...chain.slice(at + 1), ...round].find((item) => item.entry.audio !== null) ?? null;
   }
 
   audio.addEventListener('play', () => {
@@ -346,6 +397,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     openStory(next, true);
     if (byHand) sleep.restart();
     if (inStory()) window.history.replaceState(window.history.state, '', `#${next.entry.route}`);
+    pathView?.opened(next.entry.route);
     play();
   }
 
@@ -419,6 +471,8 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     });
     textBox.replaceChildren(...paragraphs);
     current = -1;
+    lines = item.entry.duration === null ? [] : timedLines(item.entry.title, story.paragraphs, item.entry.duration);
+    line = -1;
     showTime();
   }
 
@@ -443,6 +497,9 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     textBox.replaceChildren();
     paragraphs = [];
     starts = [];
+    lines = [];
+    line = -1;
+    lineBox.replaceChildren();
     textOf(item).then(
       (story) => { showText(item, story); },
       () => {
@@ -451,11 +508,17 @@ export function startStories({ base, stories: entries, text, offline, composeHas
         failed.className = 'story-text-failed';
         failed.textContent = text('textFailed');
         textBox.replaceChildren(failed);
+        const words = document.createElement('span');
+        words.textContent = text('textFailed');
+        lineBox.replaceChildren(words);
       },
     );
     body.removeAttribute('data-started');
     body.removeAttribute('data-playing');
-    if (!chained) body.removeAttribute('data-listening');
+    if (!chained) {
+      body.removeAttribute('data-listening');
+      showWholeText(false);
+    }
     saveError.hidden = true;
     // Opened by hand, the sleep count starts again with this story; a pause keeps it.
     if (!chained) {
@@ -505,50 +568,87 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     }
   }
 
-  // One view at a time: the library, the compose view, or the story whose hash the address
-  // holds. Without a story's hash the library or the compose view shows, with the open story
-  // (or the first) loaded in the player.
-  // The query the library had when the story was opened from it, or null. Going back through
-  // history is right only while it is unchanged: a language switch in between rewrites ?lang
-  // in place, and the entry behind holds the old language.
-  let openedFrom: string | null = null;
+  // One view at a time: the path or the library at the bare address, the library at its own
+  // where there is a path, the compose view, or the story whose hash the address holds.
+  // Without a story's hash the open story (or the first) is loaded in the player.
+  // Each entry the app adds to the history remembers the query of the one behind it. Closing
+  // goes back through history only while that is unchanged: a language switch in between
+  // rewrites ?lang in place, and the entry behind holds the old language.
+  const behind = () => (window.history.state as { behind?: string } | null)?.behind ?? null;
+  const stamp = (query: string | null) => { window.history.replaceState({ behind: query }, ''); };
+  function viewAt(hash: string): 'story' | 'compose' | 'library' | 'path' {
+    if (itemAt(hash)) return 'story';
+    if (composeHash !== null && hash === composeHash) return 'compose';
+    return pathView && hash !== LIST_HASH ? 'path' : 'library';
+  }
   function showView(): void {
+    if (window.history.state === null) stamp(window.location.search);
     const item = itemAt(window.location.hash);
     const target = item ?? open ?? items[0];
     if (target) openStory(target);
-    const view = item ? 'story' : composeHash !== null && window.location.hash === composeHash ? 'compose' : 'library';
+    const view = viewAt(window.location.hash);
     if (body.getAttribute('data-view') !== view) {
       body.setAttribute('data-view', view);
-      if (view === 'library') openedFrom = null;
       window.scrollTo(0, 0);
+      if (view === 'path') pathView?.show();
+      else pathView?.hide();
     }
-    if (view === 'library') showLabels();
+    if (item) pathView?.opened(item.entry.route);
+    if (view === 'library' || view === 'path') showLabels();
     showMini();
   }
   items.forEach((item) => {
     item.card.addEventListener('click', (event) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      openedFrom = itemAt(window.location.hash) ? null : window.location.search;
       const isHero = item === heroItem;
       openStory(item);
       // The hero's button is "listen on": it starts the story in the same tap.
       if (isHero && item.entry.audio) play();
     });
   });
-  miniLink.addEventListener('click', () => {
-    openedFrom = window.location.search;
-  });
   document.querySelectorAll('[data-story-close]').forEach((link) => {
     link.addEventListener('click', (event) => {
       event.preventDefault();
-      if (openedFrom === window.location.search) {
+      if (behind() === window.location.search) {
         window.history.back();
       } else {
-        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+        window.history.replaceState({ behind: null }, '', `${window.location.pathname}${window.location.search}`);
         showView();
       }
     });
   });
+  need<SVGPathElement>('[data-story-moon]').setAttribute('d', litPath(moonPhase(Date.now()), 50, 46));
+
+  if (path) {
+    const root = document.createElement('section');
+    root.className = 'path';
+    need('.stories-app').append(root);
+    need<HTMLElement>('[data-library-back]').hidden = false;
+    hero.hidden = true;
+    pathView = startPath(root, {
+      path, stories: chain.map(({ entry }) => entry), text, composeHash, listHash: LIST_HASH,
+      unfinished: () => {
+        const left = chain.flatMap((item) => { const position = resumeAt(item); return position ? [{ route: item.entry.route, at: position.at }] : []; });
+        return left.sort((a, b) => b.at - a.at)[0] ?? null;
+      },
+      labels: (route) => {
+        const item = itemOf(route);
+        if (!item || item.entry.duration === null) return { action: text('readOnly'), length: '' };
+        const position = resumeAt(item);
+        return position
+          ? { action: text('listenOn'), length: minutes('minutesLeft', item.entry.duration - position.t) }
+          : { action: text('play'), length: minutes('minutesShort', item.entry.duration) };
+      },
+      start: (route) => {
+        const item = itemOf(route);
+        if (!item) return;
+        openStory(item);
+        if (item.entry.audio) play();
+      },
+    });
+  }
+  // The first entry has nothing of the app's behind it; a reload keeps what it had.
+  if (window.history.state === null) stamp(null);
   // Going back may change ?lang as well as the hash, and then only popstate fires.
   window.addEventListener('hashchange', showView);
   window.addEventListener('popstate', showView);

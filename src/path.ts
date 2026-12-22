@@ -1,0 +1,515 @@
+// The path (docs/decisions/003): the family build's opening view. Each of the latest stories is
+// a place beside a path, the walker goes where the finger scrolls, and a story new to this
+// phone waits on the stage at the end. One view over the same stories as the list: what it
+// shows comes from the catalog, and `path.json` holds only its pictures (docs/content.md).
+import { pictureImage } from './art.ts';
+import type { PathArea, PathPlace, StoryPath } from './content.ts';
+import type { CopyKey } from './copy.ts';
+import { litPath, moonPhase, phaseName } from './moon.ts';
+import { storage } from './storage.ts';
+import type { BuiltStory } from './stories.ts';
+
+/** How many of the latest stories stand on the path; the list holds them all. */
+export const PATH_STORIES = 12;
+const KNOWN_KEY = 'unejanku:v1:known';
+const BLINK_EVERY_MS = 5200;
+/** An unfinished story older than this gives way to a new one. */
+const LEFT_LATELY_MS = 86_400_000;
+
+function readKnown(): Set<string> | null {
+  try {
+    const value: unknown = JSON.parse(storage.get(KNOWN_KEY) ?? 'null');
+    return Array.isArray(value) ? new Set(value.filter((route) => typeof route === 'string')) : null;
+  } catch {
+    return null;
+  }
+}
+
+const writeKnown = (known: ReadonlySet<string>) => { storage.set(KNOWN_KEY, JSON.stringify([...known])); };
+
+/** The story that waits behind the curtain: the newest one with a reading that this phone has
+ *  not known. The first visit knows them all, and so does a phone that stores nothing. */
+export function newStory(stories: readonly BuiltStory[]): BuiltStory | null {
+  const known = readKnown();
+  const waiting = known && stories.findLast(({ route, audio }) => audio !== null && !known.has(route));
+  // Older news stand at their own places already. A story without its reading yet is still to come.
+  const keep = new Set([...(known ?? []), ...stories.filter(({ audio }) => known === null || audio !== null).map(({ route }) => route)]);
+  if (waiting) keep.delete(waiting.route);
+  writeKnown(keep);
+  return waiting ?? null;
+}
+
+interface Stop {
+  readonly place: PathPlace;
+  /** The story here; null on the empty stage. */
+  readonly story: BuiltStory | null;
+  readonly element: HTMLElement;
+}
+
+export interface PathOptions {
+  readonly path: StoryPath;
+  /** In the order they were told (`byTold`). */
+  readonly stories: readonly BuiltStory[];
+  readonly text: (key: CopyKey) => string;
+  /** Where the empty stage leads, or null without the compose view. */
+  readonly composeHash: string | null;
+  readonly listHash: string;
+  /** The story last left unfinished, and when, in milliseconds. */
+  readonly unfinished: () => { readonly route: string; readonly at: number } | null;
+  /** The button's words for a story: its action, and how long. */
+  readonly labels: (route: string) => { readonly action: string; readonly length: string };
+  /** Starts a story inside the tap; its link then opens the page. */
+  readonly start: (route: string) => void;
+}
+
+export interface PathView {
+  readonly show: () => void;
+  readonly hide: () => void;
+  readonly showLabels: () => void;
+  /** A story was opened, here or elsewhere: it is new no longer, and the walker will stand by it when the path is next shown. */
+  readonly opened: (route: string) => void;
+}
+
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: Node[]): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.append(...children);
+  return node;
+}
+
+export function startPath(root: HTMLElement, options: PathOptions): PathView {
+  const { path, text, composeHash, listHash } = options;
+  const { walker } = path;
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const waiting = newStory(options.stories);
+  let curtainOpen = false;
+
+  // Lengths are shares of the view's height; the picture of a place is wider than its step.
+  const pictureWidth = path.step + path.overlap;
+  const areaStyle = ({ left, top, width, height }: PathArea) => `left:${String((left / pictureWidth) * 100)}%;top:${String(top * 100)}%;width:${String((width / pictureWidth) * 100)}%;height:${String(height * 100)}%`;
+  function placeElement(place: PathPlace, ...children: HTMLElement[]): HTMLElement {
+    const image = make('img', 'path-picture');
+    image.src = place.picture;
+    image.alt = '';
+    image.decoding = 'async';
+    const element = make('div', 'path-place', image, ...children);
+    element.style.width = `calc(var(--h) * ${String(pictureWidth)})`;
+    return element;
+  }
+  function hung(story: BuiltStory, area: PathArea, className: string): HTMLElement {
+    const frame = make('div', className, pictureImage(story.picture));
+    frame.style.cssText = areaStyle(area);
+    return frame;
+  }
+  function stopFor(story: BuiltStory): Stop {
+    const own = path.places[story.route];
+    return own ? { place: own, story, element: placeElement(own) } : { place: path.plain, story, element: placeElement(path.plain, hung(story, path.plain.frame, 'path-frame')) };
+  }
+
+  const stops: Stop[] = options.stories.filter((story) => story !== waiting).slice(-PATH_STORIES).map(stopFor);
+  const curtain = make('div', 'path-curtain', ...['left', 'right'].map((side) => {
+    const half = make('img', `path-curtain-${side}`);
+    half.src = path.curtain;
+    half.alt = '';
+    return half;
+  }));
+  curtain.style.cssText = areaStyle(path.theatre.stage);
+  if (waiting) stops.push({ place: path.theatre, story: waiting, element: placeElement(path.theatre, hung(waiting, path.theatre.stage, 'path-stage'), curtain) });
+  else if (composeHash !== null) stops.push({ place: path.theatre, story: null, element: placeElement(path.theatre) });
+  const woods = [-3, -2, -1, 0, 1, 2].map((n) => ({ index: n < 0 ? n : stops.length + n, element: placeElement(path.wood) }));
+
+  const stars = make('canvas', 'path-stars');
+  const strips = path.strips.map((strip) => {
+    const element = make('div', 'path-strip');
+    element.style.backgroundImage = `url("${strip.picture}")`;
+    return { ...strip, element };
+  });
+  const moon = make('canvas', 'path-moon');
+  const cat = make('div', 'path-walker');
+  const world = make('div', 'path-world', stars, ...strips.filter(({ speed }) => speed <= 1).map(({ element }) => element), moon,
+    ...[...woods.slice(0, 3), ...stops, ...woods.slice(3)].map(({ element }) => element), cat, ...strips.filter(({ speed }) => speed > 1).map(({ element }) => element));
+  world.setAttribute('aria-hidden', 'true');
+
+  // The browser's own scrolling moves the path: a finger's momentum and the snap are its.
+  const track = make('div', 'path-track', ...stops.map(() => make('i', '')));
+  const walk = make('div', 'path-walk', track);
+  walk.tabIndex = 0;
+  walk.setAttribute('role', 'group');
+  walk.dataset.i18nAria = 'pathLabel';
+  const moonButton = make('button', 'path-moon-button');
+  moonButton.type = 'button';
+  moonButton.dataset.i18nAria = 'pathMoon';
+  moonButton.hidden = path.moon.says === null;
+  const says = make('p', 'path-says');
+  says.setAttribute('role', 'status');
+  says.lang = 'et';
+  const title = make('h1', 'path-title');
+  title.setAttribute('aria-live', 'polite');
+  const action = make('a', 'pill path-action');
+  const actionLabel = make('span', '');
+  const actionLength = make('small', '');
+  action.append(actionLabel, actionLength);
+  const list = make('a', 'path-list');
+  list.href = listHash;
+  list.dataset.i18n = 'pathList';
+  const place = make('div', 'path-here', title, action);
+  const sheet = make('div', 'path-sheet', place, list);
+  root.append(world, walk, moonButton, says, sheet);
+
+  let width = 0;
+  let height = 0;
+  let step = 1;
+  let at = 0;
+  let shown = false;
+  let settled = false;
+  let here = -1;
+  let walkedAt = 0;
+  let walked = 0;
+  let walkerX = 0;
+  let facing = 1;
+  let restFrame = 0;
+  let frame = 0;
+  /** The walk under way, by its number, and how many there have been. */
+  let trip = 0;
+  let trips = 0;
+  let blinking: ReturnType<typeof setInterval> | undefined;
+
+  const clamp = (value: number, least: number, most: number) => Math.min(most, Math.max(least, value));
+  const move = (element: HTMLElement, x: number, y = 0, more = '') => { element.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0)${more}`; };
+
+  /** The path's height `x` shares from a place's middle, read from that place's own line. */
+  function groundAt(position: number): number {
+    const index = clamp(Math.round(position), 0, stops.length - 1);
+    const { ground } = stops[index]?.place ?? path.wood;
+    const along = clamp(position - index + 0.5, 0, 1) * (ground.length - 1);
+    const from = Math.min(Math.floor(along), ground.length - 2);
+    const a = ground[from] ?? 0;
+    return a + ((ground[from + 1] ?? a) - a) * (along - from);
+  }
+
+  function draw(): void {
+    const now = performance.now();
+    const x = walk.scrollLeft;
+    at = step ? x / step : 0;
+    const near = Math.floor(clamp(at, 0, stops.length - 1));
+    const between = clamp(at - near, 0, 1);
+
+    const reach = width / 2 + step;
+    const put = (element: HTMLElement, index: number) => {
+      const middle = index * step - x;
+      const visible = Math.abs(middle) < reach;
+      element.classList.toggle('is-away', !visible);
+      if (visible) move(element, width / 2 + middle - (pictureWidth * height) / 2);
+    };
+    stops.forEach(({ element }, index) => { put(element, index); });
+    woods.forEach(({ element, index }) => { put(element, index); });
+    for (const strip of strips) {
+      const period = strip.width * height;
+      move(strip.element, -((((x * strip.speed) % period) + period) % period));
+    }
+
+    // The moon crosses the sky as the path goes, and rests where a place has a spot for it.
+    const size = path.moon.size * height;
+    let moonX = width * (0.83 - 0.3 * clamp(at / Math.max(1, stops.length - 1), 0, 1));
+    let moonY = 0.16 * height;
+    stops.forEach(({ place: { moon: rest } }, index) => {
+      if (!rest) return;
+      const pull = Math.exp(-(((at - index) * 3.6) ** 2));
+      moonX += (width / 2 + (index * step - x) + rest.x * height - moonX) * pull;
+      moonY += (rest.y * height - moonY) * pull;
+    });
+    move(moon, moonX - size / 2, moonY - size / 2);
+    move(moonButton, moonX - 28, moonY - 28);
+
+    // The walker stops a little aside of each place's middle.
+    const from = stops[near]?.place.stand ?? 0;
+    const to = stops[near + 1]?.place.stand ?? from;
+    const aside = from + (to - from) * between * between * (3 - 2 * between);
+    const position = at + aside / path.step;
+    const moved = (position - walkerX) * path.step;
+    walkerX = position;
+    if (Math.abs(moved) > 0.0003) {
+      walked += Math.abs(moved);
+      if (Math.abs(moved) > 0.0008) facing = moved > 0 ? 1 : -1;
+      walkedAt = now;
+    }
+    const walking = !calm.matches && now - walkedAt < 200;
+    const sheetOf = walking ? walker.walk : walker.rest;
+    const cell = walking ? Math.floor((walked / walker.stride) * sheetOf.frames) % sheetOf.frames : Math.min(restFrame, sheetOf.frames - 1);
+    if (cat.dataset.sheet !== (walking ? 'walk' : 'rest')) {
+      cat.dataset.sheet = walking ? 'walk' : 'rest';
+      cat.style.backgroundImage = `url("${sheetOf.picture}")`;
+      cat.style.backgroundSize = `${String(sheetOf.frames * 100)}% 100%`;
+    }
+    cat.style.backgroundPositionX = `${String(sheetOf.frames > 1 ? (cell / (sheetOf.frames - 1)) * 100 : 0)}%`;
+    const tall = walker.size * height;
+    move(cat, width / 2 + aside * height - tall * 0.48, groundAt(position) * height - tall * walker.foot, walking && facing < 0 ? ' scaleX(-1)' : '');
+
+    const next = clamp(Math.round(at), 0, stops.length - 1);
+    if (next !== here) {
+      here = next;
+      showHere(true);
+    }
+    frame = shown && (now - walkedAt < 400 || trip > 0) ? requestAnimationFrame(draw) : 0;
+  }
+  const kick = () => { if (shown && !frame) frame = requestAnimationFrame(draw); };
+
+  let swap: ReturnType<typeof setTimeout> | undefined;
+  /** The story the name and the button are for, which lag behind the place while they fade. */
+  let named: BuiltStory | null = null;
+  /** The place's name and button; they fade over while the walker is on the way. */
+  function showHere(fade: boolean): void {
+    clearTimeout(swap);
+    if (fade && settled) {
+      place.classList.add('is-changing');
+      swap = setTimeout(() => { fillHere(); place.classList.remove('is-changing'); }, 140);
+    } else {
+      fillHere();
+      place.classList.remove('is-changing');
+    }
+  }
+  function fillHere(): void {
+    const story = stops[here]?.story ?? null;
+    named = story;
+    const closed = story !== null && story === waiting && !curtainOpen;
+    title.hidden = story === null;
+    title.lang = closed ? document.documentElement.lang : 'et';
+    title.textContent = closed ? text('pathNew') : (story?.title ?? '');
+    action.classList.toggle('is-new', closed);
+    const { action: does, length } = story && !closed ? options.labels(story.route) : { action: text(closed ? 'pathOpen' : 'composeLink'), length: '' };
+    action.href = story ? `#${story.route}` : (composeHash ?? listHash);
+    action.setAttribute('role', closed ? 'button' : 'link');
+    actionLabel.textContent = does;
+    actionLength.textContent = length;
+    actionLength.hidden = !length;
+  }
+
+  action.addEventListener('click', (event) => {
+    const story = named;
+    if (!story) return;
+    if (story === waiting && !curtainOpen) {
+      event.preventDefault();
+      curtainOpen = true;
+      curtain.classList.add('is-open');
+      showHere(true);
+      return;
+    }
+    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) options.start(story.route);
+  });
+
+  /** Walks to a place at the walker's own pace; a finger on the path takes over at once. */
+  function goTo(index: number): void {
+    const target = clamp(index, 0, stops.length - 1) * step;
+    const start = walk.scrollLeft;
+    trips += 1;
+    const mine = trips;
+    trip = mine;
+    if (calm.matches || Math.abs(target - start) < 2) {
+      stay();
+      walk.scrollLeft = target;
+      kick();
+      return;
+    }
+    const took = Math.min(2600, 700 + (Math.abs(target - start) / step) * 700);
+    const began = performance.now();
+    walk.style.scrollSnapType = 'none';
+    const go = () => {
+      if (trip !== mine) return;
+      const part = Math.min(1, (performance.now() - began) / took);
+      walk.scrollLeft = start + (target - start) * (part < 0.5 ? 2 * part * part : 1 - (2 - 2 * part) ** 2 / 2);
+      if (part < 1) requestAnimationFrame(go);
+      else stay();
+    };
+    go();
+    kick();
+  }
+  function stay(): void {
+    trip = 0;
+    walk.style.scrollSnapType = '';
+  }
+
+  walk.addEventListener('scroll', kick, { passive: true });
+  walk.addEventListener('touchstart', stay, { passive: true });
+  walk.addEventListener('keydown', (event) => {
+    const by = { ArrowRight: 1, ArrowLeft: -1, Home: -Infinity, End: Infinity }[event.key];
+    if (!by) return;
+    event.preventDefault();
+    goTo(here + by);
+  });
+  // A wheel turns the path one place at a time; a mouse drags it, and a tap walks there.
+  let turned = 0;
+  walk.addEventListener('wheel', (event) => {
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    event.preventDefault();
+    if (event.timeStamp - turned < 450 || Math.abs(event.deltaY) < 6) return;
+    turned = event.timeStamp;
+    goTo(here + Math.sign(event.deltaY));
+  }, { passive: false });
+  let drag: { x: number; from: number; far: boolean } | null = null;
+  let dragged = false;
+  walk.addEventListener('pointerdown', (event) => {
+    dragged = false;
+    if (event.pointerType !== 'mouse' || event.button !== 0) return;
+    stay();
+    drag = { x: event.clientX, from: walk.scrollLeft, far: false };
+    walk.setPointerCapture(event.pointerId);
+  });
+  walk.addEventListener('pointermove', (event) => {
+    if (!drag) return;
+    const by = event.clientX - drag.x;
+    if (Math.abs(by) > 6 && !drag.far) {
+      drag.far = true;
+      walk.style.scrollSnapType = 'none';
+    }
+    if (drag.far) walk.scrollLeft = drag.from - by;
+  });
+  const drop = () => {
+    if (drag?.far) {
+      dragged = true;
+      goTo(Math.round(walk.scrollLeft / step + Math.sign(walk.scrollLeft - drag.from) * 0.25));
+    }
+    drag = null;
+  };
+  walk.addEventListener('pointerup', drop);
+  walk.addEventListener('pointercancel', drop);
+  walk.addEventListener('click', (event) => {
+    if (dragged) return;
+    const box = walk.getBoundingClientRect();
+    const index = Math.round((walk.scrollLeft + event.clientX - box.left - width / 2) / step);
+    if (index !== here) goTo(index);
+    else blink();
+  });
+
+  let hush: ReturnType<typeof setTimeout> | undefined;
+  moonButton.addEventListener('click', () => {
+    says.textContent = path.moon.says?.[phaseName(moonPhase(Date.now()))] ?? '';
+    says.classList.add('is-shown');
+    clearTimeout(hush);
+    hush = setTimeout(() => { says.classList.remove('is-shown'); }, 3600);
+  });
+
+  function blink(): void {
+    if (calm.matches || restFrame > 0 || performance.now() - walkedAt < 900) return;
+    const last = walker.rest.frames - 1;
+    const frames = [...Array.from({ length: last }, (_, i) => i + 1), last, last, ...Array.from({ length: last }, (_, i) => last - 1 - i)];
+    const next = () => {
+      restFrame = frames.shift() ?? 0;
+      kick();
+      if (frames.length) setTimeout(next, 110);
+    };
+    next();
+  }
+
+  const moonImage = new Image();
+  function drawMoon(): void {
+    const g = moon.getContext('2d');
+    const side = Math.round(path.moon.size * height * Math.min(3, window.devicePixelRatio || 1));
+    if (!g || !side || !moonImage.complete || !moonImage.naturalWidth) return;
+    moon.width = side;
+    moon.height = side;
+    g.globalAlpha = 0.16;
+    g.drawImage(moonImage, 0, 0, side, side);
+    g.globalAlpha = 1;
+    g.clip(new Path2D(litPath(moonPhase(Date.now()), side / 2, side * 0.455)));
+    g.drawImage(moonImage, 0, 0, side, side);
+  }
+  moonImage.addEventListener('load', drawMoon);
+  moonImage.src = path.moon.picture;
+
+  function drawStars(): void {
+    const g = stars.getContext('2d');
+    if (!g) return;
+    const scale = Math.min(2, window.devicePixelRatio || 1);
+    stars.width = width * scale;
+    stars.height = height * 0.66 * scale;
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    g.fillStyle = '#fff6df';
+    for (let i = 0; i < Math.min(260, (width * height) / 3400); i += 1) {
+      g.globalAlpha = 0.25 + 0.7 * random();
+      g.beginPath();
+      g.arc(random() * stars.width, random() ** 1.35 * stars.height * 0.95, (0.5 + random() * 1.1) * scale, 0, 7);
+      g.fill();
+    }
+  }
+
+  function measure(): void {
+    if (!root.clientHeight || (root.clientWidth === width && root.clientHeight === height)) return;
+    const stood = settled ? here : null;
+    width = root.clientWidth;
+    height = root.clientHeight;
+    step = path.step * height;
+    root.style.setProperty('--h', `${String(height)}px`);
+    for (const strip of strips) {
+      strip.element.style.width = `${String(Math.ceil(width + strip.width * height))}px`;
+      strip.element.style.backgroundSize = `${String(strip.width * height)}px 100%`;
+    }
+    moon.style.width = moon.style.height = `${String(path.moon.size * height)}px`;
+    cat.style.width = cat.style.height = `${String(walker.size * height)}px`;
+    track.style.width = `${String(width + (stops.length - 1) * step)}px`;
+    [...track.children].forEach((mark, index) => { (mark as HTMLElement).style.left = `${String(width / 2 + index * step)}px`; });
+    drawStars();
+    drawMoon();
+    if (stood !== null) {
+      stay();
+      walk.scrollLeft = stood * step;
+    }
+    walkerX = walk.scrollLeft / step;
+    if (shown) {
+      cancelAnimationFrame(frame);
+      draw();
+    }
+  }
+  new ResizeObserver(measure).observe(root);
+
+  /** The first look: the story left unfinished, or a walk to the new one, or the newest. */
+  function arrive(): void {
+    const last = stops.findLastIndex(({ story }) => story !== null);
+    const left = options.unfinished();
+    const late = waiting !== null && left !== null && Date.now() - left.at > LEFT_LATELY_MS;
+    const unfinished = left === null || late ? -1 : stops.findIndex(({ story }) => story?.route === left.route);
+    const opens = unfinished >= 0 ? unfinished : last;
+    const walksIn = waiting !== null && unfinished < 0 && opens > 0 && !calm.matches;
+    walk.scrollLeft = (walksIn ? opens - 1 : opens) * step;
+    walkerX = walk.scrollLeft / step;
+    if (walksIn) setTimeout(() => { if (shown && trip === 0 && Math.round(at) === opens - 1) goTo(opens); }, 700);
+  }
+
+  return {
+    show() {
+      if (!stops.length) return;
+      shown = true;
+      measure();
+      if (!settled) arrive();
+      else walk.scrollLeft = here * step;
+      cancelAnimationFrame(frame);
+      draw();
+      settled = true;
+      showHere(false);
+      clearInterval(blinking);
+      blinking = setInterval(blink, BLINK_EVERY_MS);
+    },
+    hide() {
+      shown = false;
+      stay();
+      cancelAnimationFrame(frame);
+      frame = 0;
+      clearInterval(blinking);
+    },
+    showLabels() {
+      if (here >= 0) showHere(false);
+    },
+    opened(route) {
+      const known = readKnown() ?? new Set<string>();
+      if (!known.has(route)) writeKnown(known.add(route));
+      if (route === waiting?.route) {
+        curtainOpen = true;
+        curtain.classList.add('is-open');
+      }
+      const index = stops.findIndex(({ story }) => story?.route === route);
+      if (index < 0 || shown) return;
+      here = index;
+      settled = true;
+    },
+  };
+}

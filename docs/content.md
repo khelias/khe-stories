@@ -10,6 +10,8 @@ before anything is bundled, and a build fails on the first problem.
       stories/<route>.json
       art/<name>.svg|webp       the pictures the catalog names
       compose.json              the family build's only: what a child picks from
+      path.json                 the family build's only: the path it opens on
+      path/<name>.webp          the pictures path.json names
       audio/<sha256>.m4a        not read by the build; served beside it
 
 ## catalog.json
@@ -103,6 +105,41 @@ Each list is non-empty, each id matches `^[a-z0-9-]+$` and is unique in its
 list, each name is a non-empty string. The names are the family's, so the
 public build fails when its content holds the file; the private repo stages
 it for the family build only.
+
+## path.json
+
+The path the family build opens on ([ADR-003](decisions/003-the-family-build-opens-on-a-path.md)):
+a landscape where each of the latest twelve stories, in the order of `told`,
+is a place. It holds pictures and where things are in them; the stories come
+from the catalog. Without it the build opens on the library. The public build
+fails when its content holds it. `e2e/path.json` is a small whole example.
+
+Every length is a share of the view's height, so one number holds on every
+screen, and every picture is a file name under `path/`.
+
+| Field | What it holds |
+|---|---|
+| `step`, `overlap` | From one place's middle to the next one's, and how far a place's picture lies over the one before. A picture is `step + overlap` wide and 1 high, its left edge fading in over the overlap; the ground meets both edges at the same height, so any two places join. |
+| `places.<route>` | A story's own place. A route the build does not hold is left out, with its picture. |
+| `plain` | The place of a story without its own; `frame` is where the story's `art` hangs. |
+| `theatre` | The last place: a story new to the phone waits on its `stage`, behind the curtain. With no new story it is the empty stage that leads to the compose view, and without `compose.json` it is not there. |
+| `wood` | What stands before the first place and after the last. |
+| `strips` | Pictures that repeat sideways, the farthest first: `picture`, `width`, and `speed` against the path's 1; one over 1 passes in front of it. |
+| `curtain` | The curtain's right half; the left is the same turned over. |
+| `moon` | The full disc's `picture` and `size`; the app lights tonight's part of it. `says`, optional, has a sentence for `full`, `new`, `waxing` and `waning`, in Estonian. |
+| `walker` | Who walks the path: `size` of its square picture, `foot`, how far down in it the feet are, `stride`, the way one round of steps takes, and two rows of pictures, `walk` and `rest`, each a `picture` with its `frames` side by side. The first `rest` frame is the open eyes, the last the shut ones. |
+
+A place has its `picture`; `ground`, two or more heights of the path from the
+top of the view, at even steps from the place's left edge to its right;
+`stand`, where the walker stops, from the place's middle; and, optionally,
+`moon` with `x` from the middle and `y` from the top, where the moon rests
+while the place is on the screen. `frame` and `stage` are `left`, `top`,
+`width` and `height` in the picture.
+
+A path picture passes `checkPathWebp`: at most 400 KB and 4096 pixels on a
+side, one `VP8 ` or `VP8L` image, alone or in the extended form with its alpha
+(`VP8X` with no flag but alpha, `ALPH`) and no other chunk, so no metadata and
+no animation.
 
 ## art/&lt;name&gt;.svg
 

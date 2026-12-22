@@ -41,7 +41,15 @@ test('playing a story turns its page into the listening view, and pausing keeps 
   await page.locator('[data-story-play]').click();
   await expect(page.locator('body')).toHaveAttribute('data-listening', '');
   await expect(page.locator('.dock')).toBeVisible();
+  await expect(page.locator('.story-line')).toBeVisible();
+  await expect(page.locator('.story-line')).not.toBeEmpty();
+  await expect(page.locator('.story-text')).toBeHidden();
+  await page.locator('[data-whole-button]').click();
+  await expect(page.locator('.story-line')).toBeHidden();
   await expect(page.locator('.story-text p.is-current')).toHaveCount(1);
+  await expect(page.locator('.story-text p.is-current')).toBeInViewport();
+  await page.locator('[data-whole-button]').click();
+  await expect(page.locator('.story-line')).toBeVisible();
   await page.locator('.dock [data-player-play]').click();
   await expect(page.locator('body')).not.toHaveAttribute('data-playing');
   await expect(page.locator('body')).toHaveAttribute('data-listening', '');
@@ -62,7 +70,7 @@ test('the mini player in the library goes back to the story', async ({ page }) =
   await page.locator(`.story-card[href="#${second.route}"]`).click();
   await page.locator('[data-story-play]').click();
   await expect(page.locator('body')).toHaveAttribute('data-playing', '');
-  await page.locator('[data-story-close]').click();
+  await page.locator('.story-bar [data-story-close]').click();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'library');
   const mini = page.locator('[data-mini]');
   await expect(mini).toBeVisible();

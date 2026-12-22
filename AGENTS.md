@@ -22,9 +22,16 @@ worker deciding by URL). The content contract is
 - `src/main.ts` starts `offline.ts` (the worker's registration and saving),
   `stories.ts` (library with its hero and grid, the story page that turns into
   the listening view, the mini player) and `locale.ts`.
+- `src/path.ts` - the path the family build opens on when its content has
+  `path.json` ([ADR-003](docs/decisions/003-the-family-build-opens-on-a-path.md)):
+  the places, the walker, the curtain over a story new to the phone
+  (`unejanku:v1:known`). The library is then at `#koik-jutud`, without its hero.
+  `src/moon.ts` is tonight's moon, there and at a story's end.
+- `src/lines.ts` - the sentence the listening view shows, placed by its share of
+  its paragraph's letters (within 1.5 s of Whisper's times on two readings).
 - `src/sleep.ts` - the sleep counter, `unejanku:v1:sleep`: how many stories
-  play in a row (the next one in library order, from `stories.ts`'s `ended`
-  handler) and the dim over the last one's final minute.
+  play in a row (the next one in library order, or along the path and round to
+  its start, from `stories.ts`'s `ended` handler) and the dim over the last one's final minute.
 - `src/content.ts` - the contract's types and checks, shared with the build,
   `checkArt` among them: the allowlist every story picture passes
   ([estate ADR-031](https://github.com/khelias/khe-architecture/blob/main/decisions/031-stories-public-app-private-stories-audio-outside-git.md)
@@ -59,7 +66,8 @@ worker deciding by URL). The content contract is
   places, and their pictures in `demo/art/`. Its audio is all rights
   reserved (`demo/audio/LICENSE`).
 - `e2e/server.ts` - serves a build as nginx will, for e2e and `preview`.
-  The e2e family build adds `e2e/compose.json` to the demo content.
+  The e2e family build adds `e2e/compose.json` to the demo content; a third
+  build, on its own server, adds `e2e/path.json` and its plain pictures too.
 - `server/` - the request service
   ([ADR-002](docs/decisions/002-a-request-service-beside-the-app.md)):
   TypeScript that Node 26 runs as written, no dependencies. `app.ts` the
@@ -94,7 +102,7 @@ Node 26 (`.nvmrc`), npm.
 - `npm run lint` - eslint and `khe-design-lint`.
 - `npm run typecheck`, `npm test` (Vitest: the contract, the resume rules,
   both builds' output, the request service), `npm run test:e2e` (Playwright over both builds:
-  offline, Range, the worker's update and prune, the kill-switch, resume, the listening view,
+  the path, offline, Range, the worker's update and prune, the kill-switch, resume, the listening view,
   the mini player, the sleep counter's chain, the family header's language,
   the compose view against a stubbed `/api/`).
 - `npm run preview` - serves `output/public` with the demo audio.
