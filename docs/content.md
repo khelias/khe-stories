@@ -27,7 +27,8 @@ before anything is bundled, and a build fails on the first problem.
       "art": "siil-otsis-und.svg",
       "duration": 98.181,
       "audio": "fe8b1fa7…",
-      "author": null
+      "author": null,
+      "film": null
     }
   ]
 }
@@ -52,6 +53,11 @@ before anything is bundled, and a build fails on the first problem.
   the children's shelf, "Meie enda jutud", below the family's stories, and
   its card names the author (estate
   [ADR-037](https://github.com/khelias/khe-architecture/blob/main/decisions/037-childrens-stories-are-made-by-an-unattended-job.md)).
+- `film`: the id of the story's film on YouTube, eleven characters, or absent
+  (or `null`) for a story without one. The story then has "Vaata filmi",
+  whose tap loads YouTube's player from `www.youtube-nocookie.com`, the one
+  frame the page's server must allow. The film is unlisted, for whoever has its
+  link, so the public build fails when its content names one.
 
 The order of the list is the order of the library: the family's stories in
 that order, then the children's shelf in that order.

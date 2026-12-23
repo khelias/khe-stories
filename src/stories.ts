@@ -9,6 +9,7 @@ import { byTold, type CatalogEntry, type Paragraph, type Story, type StoryPath }
 import { timedLines, type Line } from './lines.ts';
 import { litPath, moonPhase } from './moon.ts';
 import { audioUrl, LIST_HASH, savedUrl } from './offline-names.ts';
+import { startFilm } from './film.ts';
 import type { OfflineStore } from './offline.ts';
 import { startPath } from './path.ts';
 import { localPositions, positionFor, savePosition, SAVE_EVERY_MS } from './resume.ts';
@@ -139,6 +140,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   const lineBox = need<HTMLElement>('[data-story-line]');
   const wholeButton = need<HTMLButtonElement>('[data-whole-button]');
   const story = need<HTMLElement>('.story');
+  const film = startFilm(() => { audio.pause(); });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const sleep = startSleep();
   // A refused play() (no AAC support, or a pause right after) leaves the button on play, as
@@ -516,6 +518,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     picture.replaceChildren(pictureImage(entry.picture));
     drawTile(tile, entry.picture);
     drawTile(miniArt, entry.picture);
+    film.show(entry.film, entry.title);
     miniLink.href = `#${entry.route}`;
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
@@ -573,6 +576,8 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     const target = item ?? open ?? items[0];
     if (target) openStory(target);
     const view = viewAt(window.location.hash);
+    // Going back leaves the film too.
+    film.close();
     if (shownView !== view) {
       shownView = view;
       body.setAttribute('data-view', view);

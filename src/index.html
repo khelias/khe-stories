@@ -49,6 +49,9 @@
             <span class="visually-hidden" data-save-label>Hoia telefonis</span>
           </button>
         </span>
+        <button class="glass-button story-film-button" type="button" aria-label="Vaata filmi" aria-haspopup="dialog" data-i18n-aria="film" data-film-open hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 6h17v12h-17zM10.4 9.3v5.4l4.5-2.7z"/></svg>
+        </button>
         <button class="glass-button story-whole-button" type="button" aria-label="Kogu tekst" aria-pressed="false" data-i18n-aria="wholeText" data-whole-button>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 6.5h14M5 12h14M5 17.5h9"/></svg>
         </button>
@@ -71,6 +74,10 @@
               <p class="story-start-meta"><span data-story-length></span><br><span data-i18n="aiVoice">Ette loeb tehisintellekti hääl.</span></p>
             </div>
             <p class="story-no-reading" data-i18n="noReading" data-story-no-reading hidden>Ettelugemist praegu ei ole.</p>
+            <button class="pill film-button" type="button" aria-haspopup="dialog" data-film-open hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 6.5h17v11h-17zM10.2 9.4v5.2l4.4-2.6z"/></svg>
+              <span data-i18n="film">Vaata filmi</span>
+            </button>
           </header>
 
           <section class="dock" aria-label="Mängija" data-i18n-aria="playerLabel" data-player>
@@ -129,6 +136,16 @@
       <button type="button" role="switch" aria-checked="false" data-sleep-dim><span data-i18n="sleepDim">Ekraan tumeneb tasapisi</span><i class="switch" aria-hidden="true"></i></button>
     </div>
     <p class="sleep-note" data-i18n="sleepNote">Kui viimane jutt saab läbi, jääb mängija vaikseks.</p>
+  </dialog>
+
+  <dialog class="film" aria-labelledby="film-title" data-film>
+    <div class="film-bar">
+      <button class="glass-button" type="button" aria-label="Sulge film" data-i18n-aria="filmClose" data-film-close>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <h2 id="film-title" lang="et" data-story-title></h2>
+    </div>
+    <div class="film-frame" data-film-frame></div>
   </dialog>
 
   <div class="dim" aria-hidden="true" data-dim hidden></div>
