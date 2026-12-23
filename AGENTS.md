@@ -53,7 +53,8 @@ worker deciding by URL). The content contract is
   `icon-192.png` and `icon-512.png` are rendered from it with `rsvg-convert`,
   and `icon-maskable-512.png` from its artwork at 80% on the same background
   ([estate ADR-041](https://github.com/khelias/khe-architecture/blob/main/decisions/041-installed-apps-stay-on-their-paths-with-a-worker-each.md)).
-- `src/shell.css` - the family shell restated, in Familjen Grotesk
+- `src/shell.css` - the family tokens the pages use and what this room sets on
+  the package's header; the typeface comes from `@khelias/ui/font.css`
   ([khe-sites `DESIGN.md` "Typography"](https://github.com/khelias/khe-sites/blob/main/DESIGN.md#typography));
   `src/stories.css` - the room's own look with its Source Serif 4 faces,
   outside the design check (estate ADR-035 point 10).

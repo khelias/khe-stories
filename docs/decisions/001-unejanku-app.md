@@ -28,10 +28,11 @@ component model, and its state is one open story and one audio element.
    `<html>`, and has no analytics and no indexing. Neither has source maps.
 3. **The shell comes from `@khelias/ui`**: the header and footer are rendered
    into `index.html` at build time by `renderSiteHeader` and
-   `renderSiteFooter`, and the product view by `viewInitScript`. What the page
-   took from khe-sites, the dark family tokens, the header and footer values
-   and the base rules of `site.css`, is restated in `src/shell.css`, as
-   khe-trips restates its own; no khe-sites file is copied or imported. The
+   `renderSiteFooter`, and the product view by `viewInitScript`. The
+   header's and footer's values and the typeface are the package's defaults
+   (amended 2026-12-23); the dark family tokens and the base rules of
+   khe-sites' `site.css` are restated in `src/shell.css`; no khe-sites file is
+   copied or imported. The
    language switch (`src/locale.ts`) keeps khe-sites' behaviour: the
    `app_locale` key, `?lang`, `data-i18n*` and `setRoomsLocale`.
 4. **One content contract**, `docs/content.md`: a `catalog.json` and a
@@ -60,7 +61,7 @@ component model, and its state is one open story and one audio element.
 
 - The look is this repo's (estate ADR-035 point 10). `src/stories.css` and the
   drawings are outside the design check; `src/shell.css` is inside it.
-- A change to the shell's values in khe-sites does not reach this app by
-  itself; it is restated here when wanted, as in khe-trips.
+- A change to the header's look reaches this app with a new `@khelias/ui`; a
+  change to khe-sites' other tokens is restated here when wanted.
 - Any change to the content contract is a change on both sides: this repo
   first, then the private repo's export, then its pinned commit.
