@@ -127,19 +127,18 @@ describe('the public build', () => {
     expect(html()).toMatch(/<script\s+async src="\/assets\/analytics-consent\.js" data-analytics-token="[0-9a-f]+"/);
   });
 
-  it('is a product page: its view script in <head> before the first stylesheet, and the demo line', () => {
+  it('is a product page: its view script in <head> before the first stylesheet', () => {
     const head = html().slice(0, html().indexOf('</head>'));
     const view = `<script>${viewInitScript(BUILDS.public.base)}</script>`;
     expect(head.split(view)).toHaveLength(2);
     expect(head.indexOf(view)).toBeLessThan(head.search(/<link rel="stylesheet"/));
     expect(html()).toContain('data-khe-product="/stories/"');
-    expect(count(html(), /<p class="site-header__demo"/g)).toBe(1);
+    expect(html()).not.toContain('site-header__demo');
     expect(html()).toContain('data-khe-room="stories"');
   });
 
-  it('links the family build from the demo line, in the page\'s language (khe-ui ADR-006)', () => {
-    expect(count(html(), /class="site-header__demo-link"/g)).toBe(1);
-    expect(html()).toMatch(/<a class="site-header__demo-link" href="https:\/\/stories\.khe\.ee\/\?lang=et" data-i18n="headerDemoLink" data-link="family">Perele →<\/a>/);
+  it('says under the list that it holds a few of the stories, and links the family build (estate ADR-035 point 12)', () => {
+    expect(html()).toMatch(/<p class="library-note"><span data-i18n="someStories">Siin on mõned jutud kogust, ülejäänud jäävad perele\.<\/span> <a href="https:\/\/stories\.khe\.ee\/\?lang=et" data-i18n="familyLink" data-link="family">Perele<\/a><\/p>/);
   });
 
   it('holds no story the catalog has not published', async () => {

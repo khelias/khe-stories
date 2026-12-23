@@ -23,7 +23,9 @@ component model, and its state is one open story and one audio element.
    is `src/index.html` with the markup, and plain modules wire it.
 2. **Two builds from one source**, picked by `STORIES_BUILD`. `public` is a
    product page of khe.ee under `/stories/` with the frame and the product
-   view, the demo line and the consent banner from the origin root. `family`
+   view and the consent banner from the origin root; it has no demo line, and
+   the note under its list of stories says it holds a few of them, with the
+   link to the family's own (amended 2026-12-23). `family`
    is at the root of its own host, shows only the product view, set on
    `<html>`, and has no analytics and no indexing. Neither has source maps.
 3. **The shell comes from `@khelias/ui`**: the header and footer are rendered
