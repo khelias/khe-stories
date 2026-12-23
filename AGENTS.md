@@ -19,7 +19,8 @@ worker deciding by URL). The content contract is
   the family header and footer in the public build, the app's own
   (`renderStoriesHeader`, `renderStoriesFooter`) in the family build
   ([estate ADR-035](https://github.com/khelias/khe-architecture/blob/main/decisions/035-family-shell-and-design-check-with-its-exceptions.md) point 12).
-- `src/main.ts` starts `offline.ts` (the worker's registration and saving),
+- `src/main.ts` waits for the stylesheets (`styled.ts`: WebKit runs a module
+  before them), then starts `offline.ts` (the worker's registration and saving),
   `stories.ts` (the library, the story page that turns into
   the listening view, the mini player) and `locale.ts`.
 - `src/path.ts` - the path the app opens on, drawn from the content's
@@ -40,7 +41,8 @@ worker deciding by URL). The content contract is
 - `src/film.ts` - a story's film from YouTube: the
   buttons and the dialog whose player loads when it is opened.
 - `src/art.ts` - a story's picture as an `<img>`; `src/art/night.svg` is the
-  fallback scene for a story without one.
+  fallback scene for a story without one. It also measures how light a picture
+  is: the listening view dims a day scene (`data-day`).
 - `src/compose.ts` - the compose view, `#uus-jutt`, in the family build only
   when its content has `compose.json`: pairing the phone, a child's request,
   the recording of her idea, her recent requests and the notification
