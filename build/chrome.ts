@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Plugin } from 'vite';
 import { escapeHtml, renderSiteHeader } from '@khelias/ui/site-header';
 import { renderSiteFooter } from '@khelias/ui/site-footer';
@@ -12,7 +13,7 @@ import type { BuildName } from '../src/content.ts';
 const PUBLIC_URL = `https://khe.ee${BUILDS.public.base}`;
 // Cloudflare Web Analytics' site token, public by design: the beacon sends it from every page.
 const ANALYTICS_TOKEN = '58734ed4ae1e4b4e8a8f8f7d50ff74f2';
-export const MARKERS = ['stories-head', 'site-view', 'site-header', 'site-footer'] as const;
+export const MARKERS = ['stories-head', 'site-view', 'site-header', 'library-note', 'site-footer'] as const;
 
 const et = (key: CopyKey): string => COPY.et[key];
 /** The same, for an attribute value or text in the head. */
@@ -61,7 +62,6 @@ function header(base: string, indent: string): string {
     brand: { href: siteLinks('public').home('et'), label: et('headerHomeLanding') },
     rooms: { current: 'stories', locale: 'et' },
     context: { title: et('appName') },
-    demo: { label: et('headerDemo'), note: et('headerDemoNoteStories'), link: { href: siteLinks('public').family('et'), label: et('headerDemoLink') } },
     product: { root: base },
     locales: [
       { code: 'et', label: 'ET' },
@@ -73,15 +73,21 @@ function header(base: string, indent: string): string {
     attrs: {
       brand: { 'data-link': 'home', 'data-i18n-aria': 'headerHomeLanding' },
       title: { 'data-i18n': 'appName' },
-      demoLabel: { 'data-i18n': 'headerDemo' },
-      demoText: { 'data-i18n': 'headerDemoNoteStories' },
-      demoLink: { 'data-i18n': 'headerDemoLink', 'data-link': 'family' },
       switcher: { 'data-i18n-aria': 'headerLanguage' },
     },
   });
 }
 
-const BUNNY = '<svg viewBox="0 0 104 120" aria-hidden="true" focusable="false"><path d="M38 62c-8-14-11-34-6-48 3-8 11-8 13 1 3 12 1 32-2 46M66 62c8-14 11-34 6-48-3-8-11-8-13 1-3 12-1 32 2 46M52 112c-19 0-30-10-30-25s13-27 30-27 30 12 30 27-11 25-30 25z"/></svg>';
+// The public build's header draws the same file (shell.css).
+const BUNNY = readFileSync(new URL('../src/bunny.svg', import.meta.url), 'utf8').trim().replace('<svg ', '<svg aria-hidden="true" focusable="false" ');
+
+/** The line under the list of stories: the public build says there that it is a few of them, with
+ *  the way to the family's own (estate ADR-035 point 12). */
+function libraryNote(build: BuildName): string {
+  if (!BUILDS[build].frame) return `<p class="library-note" data-i18n="more">${etHtml('more')}</p>`;
+  const family = `<a href="${escapeHtml(siteLinks(build).family('et'))}" data-i18n="familyLink" data-link="family">${etHtml('familyLink')}</a>`;
+  return `<p class="library-note"><span data-i18n="someStories">${etHtml('someStories')}</span> ${family}</p>`;
+}
 
 /** The family build's own header (estate ADR-035 point 12): the bunny, the app's name, the language. */
 export function renderStoriesHeader(base: string, indent: string): string {
@@ -172,6 +178,7 @@ export function chromePlugin(build: BuildName): Plugin {
           .replace(marker('stories-head'), (_, indent: string) => `${indent}${head(build)}`)
           .replace(marker('site-view'), (_, indent: string) => (frame ? `${indent}<script>${viewInitScript(base)}</script>` : ''))
           .replace(marker('site-header'), (_, indent: string) => (frame ? header(base, indent) : renderStoriesHeader(base, indent)))
+          .replace(marker('library-note'), (_, indent: string) => `${indent}${libraryNote(build)}`)
           .replace(marker('site-footer'), (_, indent: string) => (frame ? footer(build, indent) : renderStoriesFooter(build, indent)));
         const left = MARKERS.find((name) => filled.includes(`<!-- ${name} -->`));
         if (left) throw new Error(`index.html: the ${left} marker was not filled`);

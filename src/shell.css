@@ -25,14 +25,24 @@
 }
 
 /* The family header (its values are the package's), clear over the library's sky (estate
-   ADR-035 point 12), so the chosen language's letters and the demo line's rule are its own. */
+   ADR-035 point 12), with the title's type and the language pill of the family build's own. */
 .site-header {
   --khe-header-max-width: var(--column, 1080px);
   --khe-header-bg: transparent;
   --khe-header-suffix: var(--room-text);
-  --khe-header-button-pressed-text: var(--paper);
-  --khe-header-demo-border: rgb(255 255 255 / 0.07);
+  --khe-header-title-font: var(--title);
+  --khe-header-title-weight: 600;
+  --khe-header-switcher-bg: rgb(255 255 255 / 0.1);
+  --khe-header-button-pressed-text: var(--label);
+  --khe-header-button-pressed-bg: rgb(255 255 255 / 0.16);
+  --khe-header-button-pressed-border: transparent;
   --press-opacity: 1;
+}
+
+/* The bunny alone, as in the family build; the app's tile stays in the menu. */
+.site-header__title .site-header__logo {
+  width: 1em;
+  background-image: url('./bunny.svg');
 }
 
 .site-footer {
