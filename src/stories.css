@@ -1233,6 +1233,10 @@ body[data-playing] .icon-pause {
   line-height: 1.35;
 }
 
+.story-start-meta a {
+  color: inherit;
+}
+
 [data-no-audio] .story-start {
   display: none;
 }

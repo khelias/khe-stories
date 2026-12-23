@@ -37,7 +37,7 @@ worker deciding by URL). The content contract is
   ([estate ADR-031](https://github.com/khelias/khe-architecture/blob/main/decisions/031-stories-public-app-private-stories-audio-outside-git.md)
   point 13),
   and `checkWebp` for the raster ones.
-- `src/film.ts` - a story's film from YouTube, in the family build only: the
+- `src/film.ts` - a story's film from YouTube: the
   buttons and the dialog whose player loads when it is opened.
 - `src/art.ts` - a story's picture as an `<img>`; `src/art/night.svg` is the
   fallback scene for a story without one.

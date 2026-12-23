@@ -37,8 +37,10 @@ export interface CatalogEntry {
   readonly audio: string | null;
   /** Who made the story, for one on the children's shelf; null for the family's own. */
   readonly author: string | null;
-  /** The YouTube id of the story's film, in the family build only; null for a story without one. */
+  /** The YouTube id of the story's film, null for a story without one. */
   readonly film: string | null;
+  /** `higgs` for a story read by Higgs Audio, whose licence wants its name beside the story; null for the reader's own XTTS. */
+  readonly voice: 'higgs' | null;
 }
 
 export interface Catalog {
@@ -100,6 +102,8 @@ function entry(value: unknown, index: number): CatalogEntry {
   }
   const film = raw.film ?? null;
   if (film !== null && (typeof film !== 'string' || !FILM.test(film))) throw new ContentError(`${where}.film is neither null nor a YouTube video's id`);
+  const voice = raw.voice ?? null;
+  if (voice !== null && voice !== 'higgs') throw new ContentError(`${where}.voice is neither null nor "higgs"`);
   return {
     route,
     title: text(raw.title, `${where}.title`),
@@ -110,6 +114,7 @@ function entry(value: unknown, index: number): CatalogEntry {
     audio,
     author,
     film,
+    voice,
   };
 }
 

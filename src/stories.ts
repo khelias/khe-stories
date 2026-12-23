@@ -127,6 +127,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   const saveLabel = need<HTMLElement>('[data-save-label]');
   const saveError = need<HTMLElement>('[data-save-error]');
   const storyLength = need<HTMLElement>('[data-story-length]');
+  const higgsCredit = need<HTMLElement>('[data-story-higgs]');
   const list = need<HTMLElement>('[data-cards]');
   const shelf = need<HTMLElement>('[data-shelf]');
   const shelfList = need<HTMLElement>('[data-shelf-cards]');
@@ -519,6 +520,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     drawTile(tile, entry.picture);
     drawTile(miniArt, entry.picture);
     film.show(entry.film, entry.title);
+    higgsCredit.hidden = entry.voice !== 'higgs';
     miniLink.href = `#${entry.route}`;
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({

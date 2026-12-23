@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { parseCatalog } from '../src/content.ts';
 import { audioCacheName, isShellCache, LIST_HASH } from '../src/offline-names.ts';
-import { buildE2e, E2E_OUT } from './build.ts';
+import { buildE2e, E2E_OUT, PUBLIC_CONTENT } from './build.ts';
 import { saveStory } from './save.ts';
 
 const catalog = parseCatalog(JSON.parse(readFileSync('demo/catalog.json', 'utf8')));
@@ -18,7 +18,7 @@ test.describe.configure({ mode: 'serial' });
 /** A copy of the demo whose catalog no longer publishes the long story. */
 function demoWithoutLong(): string {
   const content = mkdtempSync(join(tmpdir(), 'stories-e2e-'));
-  cpSync('demo', content, { recursive: true });
+  cpSync(PUBLIC_CONTENT, content, { recursive: true });
   const changed = { stories: catalog.stories.map((story) => (story.route === longRoute ? { ...story, published: null } : story)) };
   writeFileSync(join(content, 'catalog.json'), JSON.stringify(changed));
   return content;
@@ -120,7 +120,7 @@ test('an update without a story removes its text and saved audio', async ({ page
     expect(left.filter((path) => path.includes(long.route) || path.includes(longSha))).toEqual([]);
     await expect(page.locator('.story-card')).toHaveCount(catalog.stories.length - 1);
   } finally {
-    buildE2e('demo');
+    buildE2e(PUBLIC_CONTENT);
   }
 });
 
@@ -159,7 +159,7 @@ async function failedInstall(page: Page, breakIt: () => void | Promise<void>): P
     expect((await page.evaluate(() => caches.keys())).filter(isShellCache)).toEqual(before);
     expect(await page.evaluate(() => navigator.serviceWorker.controller?.state)).toBe('activated');
   } finally {
-    buildE2e('demo');
+    buildE2e(PUBLIC_CONTENT);
   }
 }
 
