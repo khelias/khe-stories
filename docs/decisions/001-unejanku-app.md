@@ -1,6 +1,6 @@
 # ADR-001: Unejänku is a Vite and TypeScript app without a framework, shelled by @khelias/ui, fed through one content contract
 
-- **Status:** Accepted (2026-11-16)
+- **Status:** Accepted (2026-12-23)
 - **Related:** [estate ADR-031](https://github.com/khelias/khe-architecture/blob/main/decisions/031-stories-public-app-private-stories-audio-outside-git.md) (why the code is here and the stories are not; point 13: the contract carries each story's picture), [estate ADR-035](https://github.com/khelias/khe-architecture/blob/main/decisions/035-family-shell-and-design-check-with-its-exceptions.md) (the family shell and the design check; point 10: its own look; point 11: the product view; point 12: the family build's own header and footer)
 
 ## Context
