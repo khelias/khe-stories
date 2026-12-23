@@ -45,11 +45,13 @@ test('the listening view has the film too, and the reading stops for it', async 
   await expect(page.locator('body')).not.toHaveAttribute('data-playing');
 });
 
-test('a story without a film has no button for one, nor does the public build', async ({ page }) => {
-  await page.goto(`${FAMILY_URL}/#${other.route}`);
+test('the public build has the film and the voice\'s credit too, a story without them neither', async ({ page }) => {
+  await page.goto(`/stories/#${other.route}`);
   await expect(page.locator('[data-view="story"] #story-title')).toHaveText(other.title);
   await expect(page.locator('[data-film-open]:visible')).toHaveCount(0);
+  await expect(page.locator('[data-story-higgs]')).toBeHidden();
   await page.goto(`/stories/#${filmed.route}`);
   await expect(page.locator('[data-view="story"] #story-title')).toHaveText(filmed.title);
-  await expect(page.locator('[data-film-open]:visible')).toHaveCount(0);
+  await expect(page.locator('.film-button')).toBeVisible();
+  await expect(page.locator('[data-story-higgs]')).toHaveText('Boson AI\'s Higgs Audio');
 });

@@ -28,7 +28,8 @@ before anything is bundled, and a build fails on the first problem.
       "duration": 98.181,
       "audio": "fe8b1fa7…",
       "author": null,
-      "film": null
+      "film": null,
+      "voice": null
     }
   ]
 }
@@ -56,8 +57,11 @@ before anything is bundled, and a build fails on the first problem.
 - `film`: the id of the story's film on YouTube, eleven characters, or absent
   (or `null`) for a story without one. The story then has "Vaata filmi",
   whose tap loads YouTube's player from `www.youtube-nocookie.com`, the one
-  frame the page's server must allow. The film is unlisted, for whoever has its
-  link, so the public build fails when its content names one.
+  frame the page's server must allow. Both builds show a film their content
+  names, so a film that is not for everyone stays out of the public content.
+- `voice`: `"higgs"` for a story read by Boson AI's Higgs Audio, whose licence
+  wants that name beside the story, or absent (or `null`) for one read by
+  `reader/`, which the footer credits.
 
 The order of the list is the order of the library: the family's stories in
 that order, then the children's shelf in that order.
