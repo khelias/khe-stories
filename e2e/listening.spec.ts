@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { parseCatalog } from '../src/content.ts';
+import { LIST_HASH } from '../src/offline-names.ts';
 import { positionKey } from '../src/resume.ts';
 import { SLEEP_KEY } from '../src/sleep.ts';
 import { FAMILY_URL } from './build.ts';
@@ -72,7 +73,7 @@ test('a story without audio has no player', async ({ page }) => {
 
 test('the mini player in the library goes back to the story', async ({ page }) => {
   await muted(page);
-  await page.goto('/stories/');
+  await page.goto(`/stories/${LIST_HASH}`);
   await expect(page.locator('[data-mini]')).toBeHidden();
   await page.locator(`.story-card[href="#${second.route}"]`).click();
   await page.locator('[data-story-play]').click();

@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { LIST_HASH } from '../src/offline-names.ts';
 import { FAMILY_URL } from './build.ts';
 
 /** STORIES_SHOTS=<dir> saves each step at phone and desktop width, for looking at it. */
@@ -44,13 +45,13 @@ async function stubApi(page: Page, options: { refuse?: string } = {}) {
 
 test('the public build has no compose view', async ({ page }) => {
   await page.goto('/stories/#uus-jutt');
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'library');
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'path');
   await expect(page.locator('.compose, .compose-link')).toHaveCount(0);
 });
 
 test('a parent pairs the phone, then the child sends her own story and sees it waiting', async ({ page }) => {
   const state = await stubApi(page);
-  await page.goto(`${FAMILY_URL}/`);
+  await page.goto(`${FAMILY_URL}/${LIST_HASH}`);
   await page.locator('.compose-link').click();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'compose');
 

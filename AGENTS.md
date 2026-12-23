@@ -20,17 +20,17 @@ worker deciding by URL). The content contract is
   (`renderStoriesHeader`, `renderStoriesFooter`) in the family build
   ([estate ADR-035](https://github.com/khelias/khe-architecture/blob/main/decisions/035-family-shell-and-design-check-with-its-exceptions.md) point 12).
 - `src/main.ts` starts `offline.ts` (the worker's registration and saving),
-  `stories.ts` (library with its hero and grid, the story page that turns into
+  `stories.ts` (the library, the story page that turns into
   the listening view, the mini player) and `locale.ts`.
-- `src/path.ts` - the path the family build opens on when its content has
-  `path.json` ([ADR-003](docs/decisions/003-the-family-build-opens-on-a-path.md)):
+- `src/path.ts` - the path the app opens on, drawn from the content's
+  `path.json` ([ADR-003](docs/decisions/003-the-app-opens-on-a-path.md)):
   the places, the walker, the curtain over a story new to the phone
-  (`unejanku:v1:known`). The library is then at `#koik-jutud`, without its hero.
+  (`unejanku:v1:known`). The library is at `#koik-jutud`.
   `src/moon.ts` is tonight's moon, there and at a story's end.
 - `src/lines.ts` - the sentence the listening view shows, placed by its share of
   its paragraph's letters (within 1.5 s of Whisper's times on two readings).
 - `src/sleep.ts` - the sleep counter, `unejanku:v1:sleep`: how many stories
-  play in a row (the next one in library order, or along the path and round to
+  play in a row (the next one along the path and round to
   its start, from `stories.ts`'s `ended` handler) and the dim over the last one's final minute.
 - `src/content.ts` - the contract's types and checks, shared with the build,
   `checkArt` among them: the allowlist every story picture passes
@@ -63,11 +63,11 @@ worker deciding by URL). The content contract is
   stories.khe.ee, in the public build only
   ([khe-ui ADR-006](https://github.com/khelias/khe-ui/blob/main/docs/decisions/006-the-demo-line-links-the-real-site.md)).
 - `demo/` - the demo content: invented stories, no family names, no real
-  places, and their pictures in `demo/art/`. Its audio is all rights
+  places, their pictures in `demo/art/` and a path of plain shapes in
+  `demo/path/`. Its audio is all rights
   reserved (`demo/audio/LICENSE`).
 - `e2e/server.ts` - serves a build as nginx will, for e2e and `preview`.
-  The e2e family build adds `e2e/compose.json` to the demo content; a third
-  build, on its own server, adds `e2e/path.json` and its plain pictures too.
+  The e2e family build adds `e2e/compose.json` to the demo content.
 - `server/` - the request service
   ([ADR-002](docs/decisions/002-a-request-service-beside-the-app.md)):
   TypeScript that Node 26 runs as written, no dependencies. `app.ts` the

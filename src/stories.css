@@ -1,7 +1,7 @@
 /* Unejänku. Its own look on both builds (estate ADR-035 point 10), with its own header and
    footer in the family build (estate ADR-035 point 12): a night sky, each story's picture as
    its cover, large rounded cards, the reading serif, a listening view where the picture is a
-   stage above the sentence being read, and in the family build the path (docs/decisions/003). Committed to the dark theme (estate ADR-035 point 2): a
+   stage above the sentence being read, and the path it opens on (docs/decisions/003). Committed to the dark theme (estate ADR-035 point 2): a
    bedtime story is listened to in a dark room. */
 
 @font-face {
@@ -129,6 +129,7 @@ body.stories-page::before {
 [data-view="path"] .compose,
 [data-view="path"] .library-sky,
 [data-view="path"] .app-footer,
+[data-view="path"] .site-footer,
 body:not([data-view="path"]) .path {
   display: none;
 }
@@ -329,7 +330,7 @@ body:not([data-view="path"]) .path {
 .path-says {
   position: absolute;
   left: 50%;
-  top: calc(var(--bar-top) + 58px);
+  top: calc(var(--header-bottom, 64px) + 8px);
   width: max-content;
   max-width: 86vw;
   padding: 10px 16px;
@@ -364,6 +365,19 @@ body:not([data-view="path"]) .path {
 
 .path-sheet a {
   pointer-events: auto;
+}
+
+/* While khe.ee's consent banner (khe-sites analytics-consent.js) stands at the bottom, the
+   link to the list stays clear above it. */
+@media (min-height: 501px) {
+  body:has(.khe-analytics-consent) .path-sheet {
+    gap: 0;
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+
+  body:has(.khe-analytics-consent) .path-here {
+    gap: 8px;
+  }
 }
 
 .path-here {
@@ -437,12 +451,8 @@ body:not([data-view="path"]) .path {
 }
 
 /* Straight under the link back to the path. */
-.library-back:not([hidden]) ~ .library-title {
+.library-back ~ .library-title {
   padding-top: 6px;
-}
-
-.library-back[hidden] {
-  display: none;
 }
 
 .library-back svg {
@@ -457,7 +467,7 @@ body:not([data-view="path"]) .path {
 
 /* On the path the mini player goes above it, clear of the place's own button. */
 [data-view="path"] .mini {
-  top: calc(var(--bar-top) + 58px);
+  top: calc(var(--header-bottom, 64px) + 8px);
   bottom: auto;
 }
 
@@ -638,47 +648,6 @@ body:not([data-view="path"]) .path {
   font-size: 14px;
 }
 
-.cards .story-card-action,
-.cards .story-card-progress {
-  display: none;
-}
-
-/* The hero: the story in progress, or the first. */
-.hero .story-card {
-  height: 452px;
-  overflow: hidden;
-  border-radius: 30px;
-  background: var(--ground);
-  box-shadow: 0 24px 48px rgb(0 0 0 / 0.45), inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
-}
-
-.hero .story-art {
-  position: absolute;
-  inset: 0 0 auto;
-  height: 300px;
-  background: transparent;
-}
-
-.hero .story-card-body {
-  position: absolute;
-  inset: auto 0 0;
-  padding: 70px 22px 26px;
-  background: linear-gradient(rgb(10 22 40 / 0), var(--ground) 56px);
-}
-
-.hero .story-card-title {
-  font-size: 32px;
-  line-height: 1.08;
-  letter-spacing: -0.015em;
-}
-
-.hero .story-card-meta {
-  margin-top: 16px;
-  color: rgb(255 255 255 / 0.78);
-  font-size: 15px;
-}
-
-.story-card-action,
 .pill {
   display: inline-flex;
   align-items: center;
@@ -692,33 +661,10 @@ body:not([data-view="path"]) .path {
   font-weight: 650;
 }
 
-.hero .story-card-meta .story-card-action svg,
 .pill svg {
   width: 17px;
   height: 17px;
-}
-
-.pill svg {
   fill: currentColor;
-}
-
-.hero .story-card-length svg {
-  display: none;
-}
-
-.story-card-progress {
-  position: absolute;
-  inset: auto 0 0;
-  height: 4px;
-  background: rgb(255 255 255 / 0.14);
-}
-
-.story-card-progress span {
-  display: block;
-  height: 100%;
-  background: var(--gold);
-  transform-origin: left;
-  transform: scaleX(0);
 }
 
 .library-title {
@@ -1789,6 +1735,17 @@ body[data-playing] .icon-pause {
     gap: 20px;
   }
 
+  body:has(.khe-analytics-consent) .path-sheet {
+    height: 33%;
+    justify-content: flex-start;
+  }
+
+  body:has(.khe-analytics-consent) .path-list {
+    position: absolute;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    left: max(20px, env(safe-area-inset-left));
+  }
+
   [data-listening] .story {
     --stage-left: 40vw;
   }
@@ -1824,7 +1781,7 @@ body[data-playing] .icon-pause {
   }
 }
 
-/* Desktop: the library at 1080px, the hero text left and picture right, four covers a row;
+/* Desktop: the library at 1080px, four covers a row;
    the listening view in two columns, picture and controls left, text right. */
 @media (min-width: 960px) {
   body.stories-page {
@@ -1855,44 +1812,6 @@ body[data-playing] .icon-pause {
 
   .library {
     padding-top: 8px;
-  }
-
-  .hero .story-card {
-    height: 460px;
-    border-radius: 34px;
-    box-shadow: 0 30px 70px rgb(0 0 0 / 0.5), inset 0 0 0 0.5px rgb(255 255 255 / 0.12);
-  }
-
-  .hero .story-art {
-    inset: 0 0 0 auto;
-    width: 58%;
-    height: auto;
-    -webkit-mask: linear-gradient(90deg, transparent, #000 32%);
-    mask: linear-gradient(90deg, transparent, #000 32%);
-  }
-
-  .hero .story-art img {
-    object-position: 50% 88%;
-  }
-
-  .hero .story-card-body {
-    inset: 0 auto 0 0;
-    width: 50%;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding: 0 0 0 64px;
-    background: none;
-  }
-
-  .hero .story-card-title {
-    font-size: 56px;
-    line-height: 1.04;
-    letter-spacing: -0.02em;
-  }
-
-  .hero .story-card-meta {
-    margin-top: 22px;
   }
 
   .library-title {

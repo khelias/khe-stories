@@ -10,7 +10,7 @@ before anything is bundled, and a build fails on the first problem.
       stories/<route>.json
       art/<name>.svg|webp       the pictures the catalog names
       compose.json              the family build's only: what a child picks from
-      path.json                 the family build's only: the path it opens on
+      path.json                 the path the app opens on
       path/<name>.webp          the pictures path.json names
       audio/<sha256>.m4a        not read by the build; served beside it
 
@@ -108,11 +108,11 @@ it for the family build only.
 
 ## path.json
 
-The path the family build opens on ([ADR-003](decisions/003-the-family-build-opens-on-a-path.md)):
+The path the app opens on ([ADR-003](decisions/003-the-app-opens-on-a-path.md)):
 a landscape where each of the latest twelve stories, in the order of `told`,
 is a place. It holds pictures and where things are in them; the stories come
-from the catalog. Without it the build opens on the library. The public build
-fails when its content holds it. `e2e/path.json` is a small whole example.
+from the catalog. Every build needs it. `demo/path.json` is a small whole
+example.
 
 Every length is a share of the view's height, so one number holds on every
 screen, and every picture is a file name under `path/`.
@@ -120,7 +120,7 @@ screen, and every picture is a file name under `path/`.
 | Field | What it holds |
 |---|---|
 | `step`, `overlap` | From one place's middle to the next one's, and how far a place's picture lies over the one before. A picture is `step + overlap` wide and 1 high, its left edge fading in over the overlap; the ground meets both edges at the same height, so any two places join. |
-| `places.<route>` | A story's own place. A route the build does not hold is left out, with its picture. |
+| `places.<route>` | A story's own place. A route the build does not hold is left out, with its picture, so the public build carries no place of a story that is not published. |
 | `plain` | The place of a story without its own; `frame` is where the story's `art` hangs. |
 | `theatre` | The last place: a story new to the phone waits on its `stage`, behind the curtain. With no new story it is the empty stage that leads to the compose view, and without `compose.json` it is not there. |
 | `wood` | What stands before the first place and after the last. |

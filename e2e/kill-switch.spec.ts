@@ -59,13 +59,13 @@ for (const build of ['public', 'family'] as const) {
       expect(navigations).toBe(0);
 
       await page.goto(home);
-      await expect(page.locator('.story-card').first()).toBeVisible();
+      await expect(page.locator('.path-title')).toBeVisible();
       await expect.poll(() => workerState(page), { timeout: 15_000 }).toEqual(withdrawn);
 
       writeFileSync(workerFile, normalWorker);
       await page.reload();
       await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-      await expect(page.locator('.story-card').first()).toBeVisible();
+      await expect(page.locator('.path-title')).toBeVisible();
     } finally {
       writeFileSync(workerFile, normalWorker);
     }

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { parseCatalog } from '../src/content.ts';
+import { LIST_HASH } from '../src/offline-names.ts';
 import { FAMILY_URL } from './build.ts';
 
 const catalog = parseCatalog(JSON.parse(readFileSync('demo/catalog.json', 'utf8')));
@@ -8,7 +9,7 @@ const own = catalog.stories.find((story) => story.author !== null);
 if (!own?.author) throw new Error('the demo needs a story with an author');
 
 test('a child\'s story is on its own shelf, below the family\'s, named by its author', async ({ page }) => {
-  await page.goto(`${FAMILY_URL}/`);
+  await page.goto(`${FAMILY_URL}/${LIST_HASH}`);
   const shelf = page.locator('[data-shelf]');
   await expect(shelf).toBeVisible();
   await expect(shelf.locator('h2')).toHaveText('Meie enda jutud');
