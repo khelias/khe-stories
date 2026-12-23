@@ -262,7 +262,7 @@ function pathFrames(value: unknown, where: string): PathFrames {
   return { picture: pathFile(raw.picture, `${where}.picture`), frames: raw.frames };
 }
 
-/** `path.json`, checked: the family build's only, since its pictures are the family's. */
+/** `path.json`, checked. */
 export function parsePath(value: unknown): StoryPath {
   const raw = object(value, 'path');
   const places = Object.entries(object(raw.places, 'path.places')).map(([route, place]): [string, PathPlace] => {

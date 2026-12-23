@@ -1,6 +1,6 @@
-// The Unejänku player: the library of stories (behind the path, path.ts, where the build has
-// one), the story page and, once it plays, the same page as the listening view: the picture
-// sharp, the sentence being read below it, and the whole text one tap away with its paragraph lit. The stories come from the
+// The Unejänku player: the library of stories behind the path (path.ts), the story page and,
+// once it plays, the same page as the listening view: the picture sharp, the sentence being
+// read below it, and the whole text one tap away with its paragraph lit. The stories come from the
 // build's catalog (`virtual:stories`, docs/content.md); paragraph starts are seconds into the
 // audio. The sleep counter (sleep.ts) chains the next story when one ends.
 import { drawTile, pictureImage, renderArt } from './art.ts';
@@ -10,7 +10,7 @@ import { timedLines, type Line } from './lines.ts';
 import { litPath, moonPhase } from './moon.ts';
 import { audioUrl, LIST_HASH, savedUrl } from './offline-names.ts';
 import type { OfflineStore } from './offline.ts';
-import { startPath, type PathView } from './path.ts';
+import { startPath } from './path.ts';
 import { localPositions, positionFor, savePosition, SAVE_EVERY_MS } from './resume.ts';
 import { COUNTS, DIM_SECONDS, startSleep } from './sleep.ts';
 
@@ -23,12 +23,8 @@ export interface BuiltStory extends CatalogEntry {
 
 interface Card {
   readonly card: HTMLAnchorElement;
-  /** The hero's button: listen, listen on or read. */
-  readonly action: HTMLElement;
   /** The length, what is left, or where to continue. */
   readonly label: HTMLElement;
-  /** How far listening got, on the hero. */
-  readonly progress: HTMLElement;
   /** The mark of a story kept on this phone. */
   readonly saved: HTMLElement;
   /** Who made a story on the children's shelf; null on the family's own. */
@@ -51,7 +47,6 @@ export function need<T extends Element>(selector: string): T {
   return node;
 }
 
-const PLAY_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.2v13.6c0 .8.9 1.3 1.6.9l10.6-6.8c.6-.4.6-1.3 0-1.7L9.6 4.3C8.9 3.9 8 4.4 8 5.2z"/></svg>';
 const BOOK_ICON = '<svg class="icon-line" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5c3-1 5.7-.8 8 1 2.3-1.8 5-2 8-1v13c-3-1-5.7-.8-8 1-2.3-1.8-5-2-8-1zM12 6.5v13"/></svg>';
 const SAVED_ICON = '<svg class="icon-line" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
@@ -62,7 +57,7 @@ function span(className: string, html = ''): HTMLSpanElement {
   return node;
 }
 
-/** One card, the same markup in the grid and as the hero; the stylesheet tells them apart. */
+/** A story's cover in the library. */
 function renderCard(entry: BuiltStory): Card {
   const card = document.createElement('a');
   card.className = 'story-card';
@@ -74,8 +69,6 @@ function renderCard(entry: BuiltStory): Card {
   title.textContent = entry.title;
   const author = entry.author === null ? null : span('story-card-author');
   const meta = span('story-card-meta');
-  const action = span('story-card-action', entry.audio ? PLAY_ICON : BOOK_ICON);
-  action.append(span(''));
   const length = span('story-card-length', entry.audio ? '' : BOOK_ICON);
   const label = span('');
   label.dataset.cardLength = '';
@@ -86,13 +79,10 @@ function renderCard(entry: BuiltStory): Card {
   const savedLabel = span('');
   savedLabel.dataset.i18n = 'saved';
   saved.append(savedLabel);
-  meta.append(action, length, saved);
+  meta.append(length, saved);
   body.append(...[title, author, meta].filter((node) => node !== null));
-  const track = span('story-card-progress');
-  const progress = span('');
-  track.append(progress);
-  card.append(body, track);
-  return { card, action, label, progress, saved, author };
+  card.append(body);
+  return { card, label, saved, author };
 }
 
 async function loadText(entry: BuiltStory): Promise<Story> {
@@ -108,8 +98,8 @@ export interface StoriesOptions {
   readonly offline: OfflineStore;
   /** The compose view's hash in the family build, which also keeps the shelf showing; else null. */
   readonly composeHash: string | null;
-  /** The path the build opens on, with the library at LIST_HASH; null opens on the library. */
-  readonly path: StoryPath | null;
+  /** The path the app opens on; the library is at LIST_HASH. */
+  readonly path: StoryPath;
 }
 
 export interface Stories {
@@ -136,7 +126,6 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   const saveLabel = need<HTMLElement>('[data-save-label]');
   const saveError = need<HTMLElement>('[data-save-error]');
   const storyLength = need<HTMLElement>('[data-story-length]');
-  const hero = need<HTMLElement>('[data-hero]');
   const list = need<HTMLElement>('[data-cards]');
   const shelf = need<HTMLElement>('[data-shelf]');
   const shelfList = need<HTMLElement>('[data-shelf-cards]');
@@ -165,8 +154,6 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   items.forEach((item) => { void textOf(item).catch(() => {}); });
   const itemOf = (route: string) => items.find((item) => item.entry.route === route);
   const itemAt = (hash: string) => itemOf(hash.slice(1));
-  // What plays after what: the library's order, or with a path its places, after the older stories not on it.
-  let chain = path ? byTold(ordered).flatMap(({ route }) => itemOf(route) ?? []) : items;
 
   let open: Item | null = null;
   let duration = 0;
@@ -175,12 +162,9 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   let current = -1;
   let lines: Line[] = [];
   let line = -1;
-  let pathView: PathView | null = null;
   let pendingResume: number | null = null;
   let lastSaved = 0;
   let saving = false;
-  // The hero card, which the grid leaves out.
-  let heroItem: Item | null = null;
   let dimmed = false;
 
   const inStory = () => body.getAttribute('data-view') === 'story';
@@ -188,36 +172,40 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   const minutes = (key: CopyKey, seconds: number) => fillTemplate(text(key), { n: Math.max(1, Math.round(seconds / 60)) });
   const resumeAt = ({ entry }: Item) => (entry.duration === null ? null : positionFor(localPositions.read(entry.route), entry.duration));
 
-  /** The hero: the first story in library order that can be resumed, else the first. Behind a
-   *  path there is none: the path opened at that story already, and the list shows them all. */
-  function placeCards(): void {
-    const next = path ? null : (items.find((item) => resumeAt(item)) ?? items[0] ?? null);
-    if (next === heroItem && list.firstChild) return;
-    heroItem = next;
-    items.forEach((item) => { item.card.classList.toggle('is-hero', item === next); });
-    if (next) hero.replaceChildren(next.card);
-    const family: HTMLElement[] = [];
-    const own: HTMLElement[] = [];
-    for (const item of items) if (item !== next) (item.entry.author === null ? family : own).push(item.card);
-    list.replaceChildren(...family);
-    shelfList.replaceChildren(...own);
-    shelf.hidden = !own.length && composeHash === null;
-  }
+  const pathRoot = document.createElement('section');
+  pathRoot.className = 'path';
+  need('.stories-app').append(pathRoot);
+  const pathView = startPath(pathRoot, {
+    path, stories: byTold(ordered), text, composeHash, listHash: LIST_HASH,
+    unfinished: () => {
+      const left = items.flatMap((item) => { const position = resumeAt(item); return position ? [{ route: item.entry.route, at: position.at }] : []; });
+      return left.sort((a, b) => b.at - a.at)[0] ?? null;
+    },
+    labels: (route) => {
+      const item = itemOf(route);
+      if (!item || item.entry.duration === null) return { action: text('readOnly'), length: '' };
+      const position = resumeAt(item);
+      return position
+        ? { action: text('listenOn'), length: minutes('minutesLeft', item.entry.duration - position.t) }
+        : { action: text('play'), length: minutes('minutesShort', item.entry.duration) };
+    },
+    start: (route) => {
+      const item = itemOf(route);
+      if (!item) return;
+      openStory(item);
+      if (item.entry.audio) play();
+    },
+  });
+  // What plays after what: the older stories not on the path as they were told, then its places.
+  const chain = [...byTold(ordered).map(({ route }) => route).filter((route) => !pathView.routes.includes(route)), ...pathView.routes].flatMap((route) => itemOf(route) ?? []);
+
+  for (const { entry, card } of items) (entry.author === null ? list : shelfList).append(card);
+  shelf.hidden = !shelfList.childElementCount && composeHash === null;
 
   function showCard(item: Item): void {
     const { entry } = item;
     const position = resumeAt(item);
-    const isHero = item === heroItem;
-    const actionLabel = item.action.lastElementChild;
-    if (actionLabel) actionLabel.textContent = text(entry.audio === null ? 'readOnly' : position ? 'listenOn' : 'play');
-    item.progress.style.transform = `scaleX(${String(position && entry.duration ? position.t / entry.duration : 0)})`;
-    if (entry.audio === null || entry.duration === null) {
-      item.label.textContent = isHero ? '' : text('readOnly');
-    } else if (position) {
-      item.label.textContent = isHero ? minutes('minutesLeft', entry.duration - position.t) : resumeLabel(position.t);
-    } else {
-      item.label.textContent = minutes('minutesShort', entry.duration);
-    }
+    item.label.textContent = entry.audio === null || entry.duration === null ? text('readOnly') : position ? resumeLabel(position.t) : minutes('minutesShort', entry.duration);
     item.saved.hidden = !(entry.audio && offline.isSaved(entry.audio));
     if (item.author && entry.author !== null) item.author.textContent = fillTemplate(text('author'), { name: entry.author });
   }
@@ -235,14 +223,13 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   }
 
   function showLabels(): void {
-    placeCards();
     items.forEach(showCard);
     const position = open ? resumeAt(open) : null;
     startLabel.textContent = text(position ? 'listenOn' : 'play');
     storyLength.textContent = position ? resumeLabel(position.t) : open?.entry.duration ? minutes('minutes', open.entry.duration) : '';
     playButtons.forEach((button) => { button.setAttribute('aria-label', text(audio.paused ? 'play' : 'pause')); });
     showSave();
-    pathView?.showLabels();
+    pathView.showLabels();
   }
 
   function remember(): void {
@@ -349,11 +336,10 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     if (!mini.hidden) miniTime.textContent = `${clock(audio.currentTime)} / ${clock(duration)}`;
   }
 
-  /** The next story that has audio, after the open one; at the library's end none, and at the
-   *  path's end, where it opens, the first on it. */
+  /** The next story that has audio, after the open one; at the path's end the first on it. */
   function nextStory(): Item | null {
     const at = open ? chain.indexOf(open) : -1;
-    const round = chain.filter((item) => item !== open && pathView?.routes.includes(item.entry.route));
+    const round = chain.filter((item) => item !== open && pathView.routes.includes(item.entry.route));
     return [...chain.slice(at + 1), ...round].find((item) => item.entry.audio !== null) ?? null;
   }
 
@@ -397,7 +383,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     openStory(next, true);
     if (byHand) sleep.restart();
     if (inStory()) window.history.replaceState(window.history.state, '', `#${next.entry.route}`);
-    pathView?.opened(next.entry.route);
+    pathView.opened(next.entry.route);
     play();
   }
 
@@ -568,8 +554,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     }
   }
 
-  // One view at a time: the path or the library at the bare address, the library at its own
-  // where there is a path, the compose view, or the story whose hash the address holds.
+  // One view at a time: the path at the bare address, the library at its own, the compose view, or the story whose hash the address holds.
   // Without a story's hash the open story (or the first) is loaded in the player.
   // Each entry the app adds to the history remembers the query of the one behind it. Closing
   // goes back through history only while that is unchanged: a language switch in between
@@ -579,31 +564,30 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   function viewAt(hash: string): 'story' | 'compose' | 'library' | 'path' {
     if (itemAt(hash)) return 'story';
     if (composeHash !== null && hash === composeHash) return 'compose';
-    return pathView && hash !== LIST_HASH ? 'path' : 'library';
+    return hash === LIST_HASH ? 'library' : 'path';
   }
+  let shownView: string | null = null;
   function showView(): void {
     if (window.history.state === null) stamp(window.location.search);
     const item = itemAt(window.location.hash);
     const target = item ?? open ?? items[0];
     if (target) openStory(target);
     const view = viewAt(window.location.hash);
-    if (body.getAttribute('data-view') !== view) {
+    if (shownView !== view) {
+      shownView = view;
       body.setAttribute('data-view', view);
       window.scrollTo(0, 0);
-      if (view === 'path') pathView?.show();
-      else pathView?.hide();
+      if (view === 'path') pathView.show();
+      else pathView.hide();
     }
-    if (item) pathView?.opened(item.entry.route);
+    if (item) pathView.opened(item.entry.route);
     if (view === 'library' || view === 'path') showLabels();
     showMini();
   }
   items.forEach((item) => {
     item.card.addEventListener('click', (event) => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      const isHero = item === heroItem;
       openStory(item);
-      // The hero's button is "listen on": it starts the story in the same tap.
-      if (isHero && item.entry.audio) play();
     });
   });
   document.querySelectorAll('[data-story-close]').forEach((link) => {
@@ -619,36 +603,6 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   });
   need<SVGPathElement>('[data-story-moon]').setAttribute('d', litPath(moonPhase(Date.now()), 50, 46));
 
-  if (path) {
-    const root = document.createElement('section');
-    root.className = 'path';
-    need('.stories-app').append(root);
-    need<HTMLElement>('[data-library-back]').hidden = false;
-    hero.hidden = true;
-    pathView = startPath(root, {
-      path, stories: chain.map(({ entry }) => entry), text, composeHash, listHash: LIST_HASH,
-      unfinished: () => {
-        const left = chain.flatMap((item) => { const position = resumeAt(item); return position ? [{ route: item.entry.route, at: position.at }] : []; });
-        return left.sort((a, b) => b.at - a.at)[0] ?? null;
-      },
-      labels: (route) => {
-        const item = itemOf(route);
-        if (!item || item.entry.duration === null) return { action: text('readOnly'), length: '' };
-        const position = resumeAt(item);
-        return position
-          ? { action: text('listenOn'), length: minutes('minutesLeft', item.entry.duration - position.t) }
-          : { action: text('play'), length: minutes('minutesShort', item.entry.duration) };
-      },
-      start: (route) => {
-        const item = itemOf(route);
-        if (!item) return;
-        openStory(item);
-        if (item.entry.audio) play();
-      },
-    });
-    const { routes } = pathView;
-    chain = [...chain.filter(({ entry }) => !routes.includes(entry.route)), ...routes.flatMap((route) => itemOf(route) ?? [])];
-  }
   // The first entry has nothing of the app's behind it; a reload keeps what it had.
   if (window.history.state === null) stamp(null);
   // Going back may change ?lang as well as the hash, and then only popstate fires.

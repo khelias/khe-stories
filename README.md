@@ -8,7 +8,7 @@ beside the audio, where listening resumes where it stopped and a story kept on
 the phone plays offline. The stories chosen for publishing are live at
 [khe.ee/stories](https://khe.ee/stories/).
 
-[![The story library at khe.ee/stories](docs/screenshot.png)](https://khe.ee/stories/)
+[![The path of stories at khe.ee/stories](docs/screenshot.png)](https://khe.ee/stories/)
 
 ## How it works
 

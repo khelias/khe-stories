@@ -4,7 +4,7 @@ import { buildPath, byTold, checkPathWebp, parseCatalog, parsePath } from '../sr
 import { linesOf, timedLines } from '../src/lines.ts';
 import { litPath, moonPhase, phaseName } from '../src/moon.ts';
 
-const raw = () => JSON.parse(readFileSync('e2e/path.json', 'utf8')) as Record<string, unknown> & { places: Record<string, Record<string, unknown>>; walker: Record<string, unknown> };
+const raw = () => JSON.parse(readFileSync('demo/path.json', 'utf8')) as Record<string, unknown> & { places: Record<string, Record<string, unknown>>; walker: Record<string, unknown> };
 
 describe('path.json', () => {
   it('reads what the app draws, and leaves out places of stories the build does not hold', () => {
@@ -30,7 +30,7 @@ describe('path.json', () => {
 });
 
 describe('checkPathWebp', () => {
-  const house = () => readFileSync('e2e/path/house.webp');
+  const house = () => readFileSync('demo/path/house.webp');
   it('takes a picture that sees through, and one that does not', () => {
     expect(() => { checkPathWebp(house(), 'house'); }).not.toThrow();
     expect(() => { checkPathWebp(readFileSync('demo/art/konn-tahtis-lennata.webp'), 'plain'); }).not.toThrow();

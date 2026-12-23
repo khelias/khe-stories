@@ -150,6 +150,13 @@ describe('the public build', () => {
     if (!hidden) throw new Error('the demo catalog has fewer than three stories');
     hidden.published = null;
     writeFileSync(join(content, 'catalog.json'), JSON.stringify(catalog));
+    // Its own place on the path, in a picture like no other.
+    const path = JSON.parse(readFileSync(join(content, 'path.json'), 'utf8')) as { plain: object; places: Record<string, object> };
+    path.places[hidden.route] = { ...path.plain, picture: 'hidden.webp' };
+    writeFileSync(join(content, 'path.json'), JSON.stringify(path));
+    const place = readFileSync(join(content, 'art', 'konn-tahtis-lennata.webp'));
+    place[place.length - 1] = (place[place.length - 1] ?? 0) ^ 1;
+    writeFileSync(join(content, 'path', 'hidden.webp'), place);
     const out = await buildInto('public', content);
     const story = JSON.parse(readFileSync(join(content, 'stories', `${hidden.route}.json`), 'utf8')) as { title: string; paragraphs: { text: string }[] };
     for (const file of files(out).filter((path) => !path.endsWith('.woff2') && !path.endsWith('.png'))) {
@@ -163,6 +170,8 @@ describe('the public build', () => {
     const pictures = files(out).filter((path) => /\.(svg|webp)$/.test(path)).map((path) => readFileSync(path, 'base64'));
     const hiddenArt = readFileSync(join(content, 'art', hidden.art), 'base64');
     expect(pictures).not.toContain(hiddenArt);
+    expect(pictures).not.toContain(place.toString('base64'));
+    expect(pictures).toContain(readFileSync(join(content, 'path', 'house.webp'), 'base64'));
     for (const shown of catalog.stories.filter((story) => story !== hidden)) {
       expect(pictures).toContain(readFileSync(join(content, 'art', shown.art), 'base64'));
     }
@@ -182,6 +191,7 @@ describe('the public build', () => {
       writeFileSync(path, bytes);
     }, /800x800/],
     ['a PNG named .webp', (content: string) => { cpSync('public/icon-512.png', join(content, 'art', 'konn-tahtis-lennata.webp')); }, /not a WEBP/],
+    ['no path.json', (content: string) => { rmSync(join(content, 'path.json')); }, /path\.json/],
     ['compose.json, which holds the family\'s names', (content: string) => { writeFileSync(join(content, 'compose.json'), JSON.stringify(COMPOSE)); }, /compose\.json/],
   ])('fails on %s', async (_, spoil, problem) => {
     const content = tempDir('stories-content-');

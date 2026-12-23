@@ -160,6 +160,7 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
 
   let width = 0;
   let height = 0;
+  let headerBottom = 0;
   let step = 1;
   let at = 0;
   let shown = false;
@@ -213,7 +214,7 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     // The moon crosses the sky as the path goes, and rests where a place has a spot for it.
     const size = path.moon.size * height;
     let moonX = width * (0.83 - 0.3 * clamp(at / Math.max(1, stops.length - 1), 0, 1));
-    let moonY = 0.16 * height;
+    let moonY = Math.max(0.16 * height, headerBottom + 28);
     stops.forEach(({ place: { moon: rest } }, index) => {
       if (!rest) return;
       const pull = Math.exp(-(((at - index) * 3.6) ** 2));
@@ -463,6 +464,19 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     }
   }
   new ResizeObserver(measure).observe(root);
+  // The public build's header is taller than the family's, and its line for a visitor may wrap.
+  const header = document.querySelector<HTMLElement>('.site-header, .app-header');
+  if (header) {
+    new ResizeObserver(() => {
+      if (!header.offsetHeight) return;
+      headerBottom = header.offsetTop + header.offsetHeight;
+      document.body.style.setProperty('--header-bottom', `${String(headerBottom)}px`);
+      if (shown) {
+        cancelAnimationFrame(frame);
+        draw();
+      }
+    }).observe(header);
+  }
 
   /** The first look: the story left unfinished, or a walk to the new one, or the newest. */
   function arrive(): void {
