@@ -43,6 +43,8 @@ const et = {
   saveFailed: 'Salvestamine ei õnnestunud.',
   textFailed: 'Jutu teksti ei saanud praegu laadida.',
   wholeText: 'Kogu tekst',
+  film: 'Vaata filmi',
+  filmClose: 'Sulge film',
 
   pathLabel: 'Juttude rada',
   pathList: 'Kõik jutud',
@@ -150,6 +152,8 @@ const en: Record<CopyKey, string> = {
   saveFailed: 'Saving did not work.',
   textFailed: 'The story text could not be loaded right now.',
   wholeText: 'Whole text',
+  film: 'Watch the film',
+  filmClose: 'Close the film',
 
   pathLabel: 'The path of stories',
   pathList: 'All stories',

@@ -15,6 +15,8 @@ const WEBP_SIZES = ['600x800', '1200x1600'];
 const PATH_FILE = /^[a-z0-9-]+\.webp$/;
 /** The longest side of a path picture, in pixels: a sheet of the walker's steps. */
 const PATH_MAX_SIDE = 4096;
+/** A YouTube video's id. */
+const FILM = /^[A-Za-z0-9_-]{11}$/;
 /** A name a child's story is credited to, as the shelf shows it. */
 const AUTHOR_MAX = 40;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -35,6 +37,8 @@ export interface CatalogEntry {
   readonly audio: string | null;
   /** Who made the story, for one on the children's shelf; null for the family's own. */
   readonly author: string | null;
+  /** The YouTube id of the story's film, in the family build only; null for a story without one. */
+  readonly film: string | null;
 }
 
 export interface Catalog {
@@ -94,6 +98,8 @@ function entry(value: unknown, index: number): CatalogEntry {
   if (author !== null && (author.length > AUTHOR_MAX || author !== author.trim() || /\p{Cc}/u.test(author))) {
     throw new ContentError(`${where}.author is not a plain name of at most ${String(AUTHOR_MAX)} characters`);
   }
+  const film = raw.film ?? null;
+  if (film !== null && (typeof film !== 'string' || !FILM.test(film))) throw new ContentError(`${where}.film is neither null nor a YouTube video's id`);
   return {
     route,
     title: text(raw.title, `${where}.title`),
@@ -103,6 +109,7 @@ function entry(value: unknown, index: number): CatalogEntry {
     duration,
     audio,
     author,
+    film,
   };
 }
 

@@ -12,6 +12,7 @@ const entry = (overrides: Partial<CatalogEntry> = {}) => ({
   duration: 60,
   audio: SHA,
   author: null,
+  film: null,
   ...overrides,
 });
 
@@ -53,6 +54,17 @@ describe('parseCatalog', () => {
     const withoutAuthor: Record<string, unknown> = { ...entry() };
     delete withoutAuthor.author;
     expect(parseCatalog({ stories: [withoutAuthor] }).stories[0]?.author).toBeNull();
+  });
+
+  it('reads a film, and none in a story without one', () => {
+    expect(parseCatalog({ stories: [entry({ film: 'aBc-_123456' })] }).stories[0]?.film).toBe('aBc-_123456');
+    const withoutFilm: Record<string, unknown> = { ...entry() };
+    delete withoutFilm.film;
+    expect(parseCatalog({ stories: [withoutFilm] }).stories[0]?.film).toBeNull();
+  });
+
+  it.each(['', 'https://youtu.be/aBc-_123456', 'aBc-_12345', 'aBc-_12345"'])('rejects the film %j', (film) => {
+    expect(() => parseCatalog({ stories: [entry({ film })] })).toThrow(/film/);
   });
 
   it.each(['', ' Mia', 'Mia\n', 'M'.repeat(41)])('rejects the author %j', (author) => {

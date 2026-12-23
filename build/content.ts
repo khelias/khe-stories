@@ -94,7 +94,11 @@ function readPath(dir: string, base: string, routes: ReadonlySet<string>): Pick<
 /** A content directory's stories for one build, every file checked. */
 function loadContent(dir: string, build: BuildName, base: string): Content {
   const compose = readCompose(dir, build);
-  const stories = storiesFor(build, parseCatalog(readJson(join(dir, 'catalog.json')))).map((entry) => {
+  const catalog = parseCatalog(readJson(join(dir, 'catalog.json')));
+  // A film is for whoever has its link, so the public build fails rather than give it away.
+  const filmed = catalog.stories.find(({ film }) => film !== null);
+  if (build === 'public' && filmed) throw new ContentError(`the film of "${filmed.route}" is in the content of the public build, which must not hold it`);
+  const stories = storiesFor(build, catalog).map((entry) => {
     const story = parseStory(readJson(join(dir, 'stories', `${entry.route}.json`)), entry);
     const json = JSON.stringify(story);
     const picture = entry.art === null ? null : readArt(dir, entry.art);

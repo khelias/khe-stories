@@ -192,6 +192,11 @@ describe('the public build', () => {
     ['a PNG named .webp', (content: string) => { cpSync('public/icon-512.png', join(content, 'art', 'konn-tahtis-lennata.webp')); }, /not a WEBP/],
     ['no path.json', (content: string) => { rmSync(join(content, 'path.json')); }, /path\.json/],
     ['compose.json, which holds the family\'s names', (content: string) => { writeFileSync(join(content, 'compose.json'), JSON.stringify(COMPOSE)); }, /compose\.json/],
+    ['a film, which only the family build shows', (content: string) => {
+      const path = join(content, 'catalog.json');
+      const catalog = JSON.parse(readFileSync(path, 'utf8')) as { stories: object[] };
+      writeFileSync(path, JSON.stringify({ stories: catalog.stories.map((story) => ({ ...story, film: 'aBc-_123456' })) }));
+    }, /film/],
   ])('fails on %s', async (_, spoil, problem) => {
     const content = tempDir('stories-content-');
     cpSync('demo', content, { recursive: true });

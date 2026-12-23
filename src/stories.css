@@ -1178,6 +1178,7 @@ body[data-playing] .icon-pause {
 }
 
 .story-bar-title,
+.story-film-button,
 .story-sleep-button,
 .story-cover,
 .dock {
@@ -1234,6 +1235,19 @@ body[data-playing] .icon-pause {
 
 [data-no-audio] .story-start {
   display: none;
+}
+
+/* Beside "Kuula" the film is the quieter choice. */
+.film-button {
+  margin-top: 16px;
+  background: var(--glass);
+  box-shadow: inset 0 0 0 0.5px var(--glass-edge);
+  color: #fff;
+}
+
+.film-button svg {
+  fill: currentColor;
+  fill-rule: evenodd;
 }
 
 .story-no-reading {
@@ -1386,7 +1400,9 @@ body[data-playing] .icon-pause {
   left: 0;
   right: 0;
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 40px 40px;
+  grid-template-columns: 40px minmax(0, 1fr);
+  grid-auto-columns: 40px;
+  grid-auto-flow: column;
   padding: var(--bar-top) max(var(--edge), env(safe-area-inset-right)) 12px max(var(--edge), env(safe-area-inset-left));
   padding-bottom: 40px;
   background: linear-gradient(rgb(5 8 32 / 0.6), rgb(5 8 32 / 0));
@@ -1412,6 +1428,7 @@ body[data-playing] .icon-pause {
   display: none;
 }
 
+[data-listening] .story-film-button,
 [data-listening] .story-sleep-button {
   display: grid;
 }
@@ -1554,6 +1571,58 @@ body[data-playing] .icon-pause {
   color: var(--label-3);
   font-size: 12.5px;
   text-align: center;
+}
+
+/* The film: YouTube's player as large as the screen lets it be, on black. */
+.film {
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  background: #000;
+  color: var(--label);
+}
+
+.film[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.film-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: max(10px, env(safe-area-inset-top)) max(var(--edge), env(safe-area-inset-right)) 10px max(var(--edge), env(safe-area-inset-left));
+}
+
+.film-bar .glass-button {
+  flex: none;
+}
+
+.film-bar h2 {
+  overflow: hidden;
+  font-family: var(--title);
+  font-size: 19px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.film-frame {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+  margin-bottom: env(safe-area-inset-bottom);
+}
+
+.film-frame iframe {
+  width: min(100cqw, 100cqh * 16 / 9);
+  aspect-ratio: 16 / 9;
+  border: 0;
 }
 
 /* The sleep sheet. */
