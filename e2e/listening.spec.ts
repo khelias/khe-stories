@@ -63,6 +63,44 @@ test('playing a story turns its page into the listening view, and pausing keeps 
   await expect(page.locator('body')).toHaveAttribute('data-listening', '');
 });
 
+test('a day scene is dimmed while listening, and only then', async ({ page }) => {
+  await muted(page);
+  const scene = (colour: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${colour}"/></svg>`;
+  const image = page.locator('[data-story-picture] img');
+  const filter = () => image.evaluate((node) => getComputedStyle(node).filter);
+  for (const [colour, day] of [['#e8f0ff', true], ['#1b2560', false]] as const) {
+    await page.unrouteAll();
+    await page.route('**/assets/*.{svg,webp}', (route) => route.fulfill({ contentType: 'image/svg+xml', body: scene(colour) }));
+    await page.goto('about:blank');
+    await page.goto(`/stories/#${first.route}`);
+    await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
+    await expect.poll(() => page.locator('[data-story-picture]').evaluate((box) => box.hasAttribute('data-day'))).toBe(day);
+    expect(await filter()).toBe('none');
+    await page.locator('[data-story-play]').click();
+    await expect(page.locator('body')).toHaveAttribute('data-listening', '');
+    expect(await filter()).toBe(day ? 'brightness(0.6)' : 'none');
+  }
+});
+
+test('nothing lies over the picture under the clock on the path and while listening', async ({ page }) => {
+  await muted(page);
+  const backing = () => page.evaluate(() => { const { display, opacity } = getComputedStyle(document.body, '::before'); return display === 'none' ? 0 : Number(opacity); });
+  await page.goto(FAMILY_URL);
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'path');
+  expect(await backing()).toBe(0);
+  await page.goto(`${FAMILY_URL}/#${first.route}`);
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'story');
+  await expect.poll(backing).toBe(0);
+  // the text goes under the clock
+  await page.setViewportSize({ width: 390, height: 500 });
+  await page.evaluate(() => { window.scrollTo(0, 120); });
+  await expect.poll(backing).toBe(1);
+  await page.evaluate(() => { window.scrollTo(0, 0); });
+  await page.locator('[data-story-play]').click();
+  await expect(page.locator('body')).toHaveAttribute('data-listening', '');
+  expect(await backing()).toBe(0);
+});
+
 test('a story without audio has no player', async ({ page }) => {
   await page.goto(`/stories/#${textOnly.route}`);
   await expect(page.locator('[data-story-text] p').first()).toBeVisible();

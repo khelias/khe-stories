@@ -55,6 +55,24 @@ test('it opens at the story left unfinished', async ({ page }) => {
   await expect(page.locator('.path-action')).toContainText('Kuula edasi');
 });
 
+// WebKit runs the module before the stylesheets; a link a script adds does the same in Chromium.
+test('it opens at the newest story also when the styles come after the script', async ({ page }) => {
+  await page.route(`${FAMILY_URL}/`, async (route) => {
+    const response = await route.fetch();
+    const html = await response.text();
+    const late = html.replace(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g, (_, href: string) => `<script>document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '${href}' }))</script>`);
+    expect(late).not.toBe(html);
+    await route.fulfill({ response, body: late });
+  });
+  await page.route('**/*.css', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await route.continue();
+  });
+  await page.goto(`${FAMILY_URL}/`);
+  await expect(title(page)).toHaveText(newest.title);
+  await expect.poll(() => page.locator('.path-walk').evaluate((walk) => walk.scrollLeft)).toBeGreaterThan(100);
+});
+
 test('the button plays the story in the tap, and closing goes back to its place', async ({ page }) => {
   await muted(page);
   await page.goto(`${FAMILY_URL}/`);

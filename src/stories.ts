@@ -3,7 +3,7 @@
 // read below it, and the whole text one tap away with its paragraph lit. The stories come from the
 // build's catalog (`virtual:stories`, docs/content.md); paragraph starts are seconds into the
 // audio. The sleep counter (sleep.ts) chains the next story when one ends.
-import { drawTile, pictureImage, renderArt } from './art.ts';
+import { drawTile, markDay, pictureImage, renderArt } from './art.ts';
 import { fill as fillTemplate, type CopyKey } from './copy.ts';
 import { byTold, type CatalogEntry, type Paragraph, type Story, type StoryPath } from './content.ts';
 import { timedLines, type Line } from './lines.ts';
@@ -516,7 +516,9 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     }
     document.querySelectorAll('[data-story-title]').forEach((node) => { node.textContent = entry.title; });
     items.forEach(({ card }) => { card.setAttribute('aria-current', String(card === item.card)); });
-    picture.replaceChildren(pictureImage(entry.picture));
+    const scene = pictureImage(entry.picture);
+    picture.replaceChildren(scene);
+    markDay(picture, scene);
     drawTile(tile, entry.picture);
     drawTile(miniArt, entry.picture);
     film.show(entry.film, entry.title);

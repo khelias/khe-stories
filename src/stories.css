@@ -84,6 +84,27 @@ body.stories-page::before {
   pointer-events: none;
 }
 
+/* On the path and while listening nothing scrolls under the clock: the picture reaches the edge. */
+body[data-view="path"]::before,
+body[data-view="story"][data-listening]:not([data-whole-text])::before {
+  display: none;
+}
+
+/* Elsewhere it comes in as the page is scrolled under the clock. */
+@supports (animation-timeline: scroll()) {
+  body.stories-page::before {
+    animation: clock-backing linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 60px;
+  }
+}
+
+@keyframes clock-backing {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Below the public build's header the story page is already clear of the status bar. */
 .site-header ~ .stories-app .story {
   --bar-in-page: var(--bar-rest);
@@ -1161,6 +1182,19 @@ body[data-playing] .icon-pause {
   mask: linear-gradient(#000 78%, transparent);
 }
 
+/* The clock is white, and a day scene's sky is not dark enough for it. */
+.story-picture[data-day]::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(env(safe-area-inset-top) * 2);
+  background: linear-gradient(rgb(5 8 32 / 0.6) 30%, transparent);
+}
+
+[data-listening] .story-picture::after {
+  display: none;
+}
+
 .story-veil {
   display: none;
 }
@@ -1303,6 +1337,11 @@ body[data-playing] .icon-pause {
   background: none;
   -webkit-mask: linear-gradient(#000 82%, transparent);
   mask: linear-gradient(#000 82%, transparent);
+}
+
+/* A day scene in a dark room: about as dark as the night scenes (art.ts). */
+[data-listening] .story-picture[data-day] img {
+  filter: brightness(0.6);
 }
 
 [data-listening] .story-veil {
