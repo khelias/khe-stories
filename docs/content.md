@@ -1,9 +1,9 @@
 # The content contract
 
 The one interface between the stories and the app. A content directory is
-what `STORIES_CONTENT` points the build at: `demo/` here, the exports of the
-private stories repo in the real builds. `src/content.ts` checks every file
-before anything is bundled, and a build fails on the first problem.
+what `build/place.ts` adds to a build made without stories: `demo/` here, the
+exports of the private stories repo in the real builds. `src/content.ts` checks
+every file before anything is written, and the first problem stops it.
 
     <content>/
       catalog.json
@@ -79,10 +79,10 @@ that order, then the children's shelf in that order.
 - `start`: seconds into the audio where the paragraph is read, rising and
   within `duration`; `null` in a story without audio.
 
-The build writes each story file as a hashed asset
+`build/place.ts` writes each story file as a hashed asset
 (`assets/<route>-<hash>.json`), so a changed text is a new URL that no cache
 holds, and writes the build's own `catalog.json` beside `index.html` for the
-deploy and its leak check. The page itself takes the catalog from its bundle.
+deploy and its leak check. The page itself takes the catalog from its `stories-content` block.
 
 ## art/&lt;name&gt;.webp
 

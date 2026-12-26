@@ -13,8 +13,8 @@ the phone plays offline. The stories chosen for publishing are live at
 ## How it works
 
 This repo holds the code and a few invented demo stories. The family's own
-stories are kept in a private repo, which builds this app at a pinned commit
-with its own content. Why it is split this way:
+stories are kept in a private repo. This repo's CI builds the app without any
+stories, and the home server adds the family's. Why it is split this way:
 [estate ADR-031](https://github.com/khelias/khe-architecture/blob/main/decisions/031-stories-public-app-private-stories-audio-outside-git.md).
 How content plugs in is in [docs/content.md](docs/content.md).
 
@@ -43,8 +43,8 @@ Every other command is in [AGENTS.md](AGENTS.md).
 
 ## Where it runs
 
-The app does not deploy from here: the private repo builds it and deploys it
-to the homelab, to `stories.khe.ee` for the family, behind a login, and to
+CI commits the built app, without stories, to the branch `site`. The private
+repo adds the stories and deploys it to the homelab, to `stories.khe.ee` for the family, behind a login, and to
 [khe.ee/stories](https://khe.ee/stories/) with the stories chosen for
 publishing. The request service ships as its own container image, which
 [khe-homelab](https://github.com/khelias/khe-homelab) runs.

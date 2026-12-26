@@ -3,11 +3,10 @@
 // phone waits on the stage at the end. One view over the same stories as the list: what it
 // shows comes from the catalog, and `path.json` holds only its pictures (docs/content.md).
 import { pictureImage } from './art.ts';
-import type { PathArea, PathPlace, StoryPath } from './content.ts';
+import type { BuiltStory, PathArea, PathPlace, StoryPath } from './content.ts';
 import type { CopyKey } from './copy.ts';
 import { litPath, moonPhase, phaseName } from './moon.ts';
 import { storage } from './storage.ts';
-import type { BuiltStory } from './stories.ts';
 
 /** How many of the latest stories stand on the path; the list holds them all. */
 const PATH_STORIES = 12;

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && STORIES_BUILD=public vite build && STORIES_BUILD=family vite build",
+    "build": "tsc -b && STORIES_BUILD=public vite build && STORIES_BUILD=family vite build && node build/place.ts output/kit/public demo output/public && node build/place.ts output/kit/family demo output/family",
     "preview": "node --experimental-strip-types e2e/server.ts",
     "lint": "eslint . && khe-design-lint",
     "typecheck": "tsc -b",

@@ -1,5 +1,5 @@
-// The content contract (docs/content.md): what a content directory holds and the checks a
-// build runs on it before anything is bundled. Shared by the build (Node) and the tests.
+// The content contract (docs/content.md): what a content directory holds and the checks
+// build/place.ts runs on it before anything is written. Shared by the build (Node) and the tests.
 
 export const ROUTE = /^[a-z0-9-]+$/;
 export const SHA256 = /^[0-9a-f]{64}$/;
@@ -56,6 +56,22 @@ export interface Paragraph {
 export interface Story {
   readonly title: string;
   readonly paragraphs: readonly Paragraph[];
+}
+
+/** A story as the page has it: its catalog entry and where its files are. */
+export interface BuiltStory extends CatalogEntry {
+  /** The URL of the story's JSON. */
+  readonly data: string;
+  /** The URL of the story's picture, or null for the fallback scene. */
+  readonly picture: string | null;
+}
+
+/** What the page's `stories-content` block holds. */
+export interface PageContent {
+  readonly stories: readonly BuiltStory[];
+  /** What the compose view offers; null without `compose.json`, which only the family build reads. */
+  readonly compose: Compose | null;
+  readonly path: StoryPath;
 }
 
 export class ContentError extends Error {

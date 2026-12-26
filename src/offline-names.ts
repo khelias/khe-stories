@@ -28,3 +28,15 @@ export const audioCacheName = (build: string) => `unejanku-audio-${build}`;
 
 /** Only a plain same-origin answer goes into Cache Storage: no error, no redirect, nothing opaque. */
 export const keepable = (response: Response) => response.ok && response.type === 'basic' && !response.redirected;
+
+/** What the worker knows of its build. */
+export interface WorkerShell {
+  readonly build: string;
+  readonly base: string;
+  /** Made from every file of the build. */
+  readonly version: string;
+  /** The files it holds offline, under the base. */
+  readonly precache: readonly string[];
+  /** The audio its stories have. */
+  readonly audio: readonly string[];
+}

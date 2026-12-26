@@ -3,29 +3,25 @@
 // a story the listener saved. It decides by URL alone, because a cold worker cannot ask the
 // cache before it has to answer: unsaved audio (`audio/`) and Cloudflare's own paths
 // (`/cdn-cgi/`) are never handled, so they go to the network as if there were no worker.
-// build/sw.ts compiles this file once per build with the constants below filled in.
+// build/sw.ts compiles this file, and build/place.ts puts STORIES_SHELL before it.
 import { createPartialResponse } from 'workbox-range-requests';
 import type { Notice } from '../server/contract.ts';
 import { ROUTE } from './content.ts';
 import { COPY } from './copy.ts';
 import { shownNotices } from './notices.ts';
-import { AUDIO_PREFIX, COMPOSE_HASH, SAVED_PREFIX, audioCacheName, audioUrl, isShellCache, keepable, shaUnder, shellCacheName } from './offline-names.ts';
+import { AUDIO_PREFIX, COMPOSE_HASH, SAVED_PREFIX, audioCacheName, audioUrl, isShellCache, keepable, shaUnder, shellCacheName, type WorkerShell } from './offline-names.ts';
 
 declare const self: ServiceWorkerGlobalScope;
 declare global {
   // Not in TypeScript's lib yet; Chrome and Firefox take it.
   interface NotificationOptions { renotify?: boolean }
 }
-declare const __SW_VERSION__: string;
-declare const __SW_BASE__: string;
-declare const __SW_BUILD__: 'public' | 'family';
-declare const __SW_PRECACHE__: readonly string[];
-declare const __SW_AUDIO__: readonly string[];
+declare const STORIES_SHELL: WorkerShell;
 
-const BASE = __SW_BASE__;
-const SHELL = shellCacheName(__SW_VERSION__);
-const AUDIO = audioCacheName(__SW_BUILD__);
-const PRECACHE = new Set(__SW_PRECACHE__);
+const BASE = STORIES_SHELL.base;
+const SHELL = shellCacheName(STORIES_SHELL.version);
+const AUDIO = audioCacheName(STORIES_SHELL.build);
+const PRECACHE = new Set(STORIES_SHELL.precache);
 const NAVIGATION_TIMEOUT_MS = 3000;
 
 // nginx answers an unknown path under the base with index.html, status 200.
@@ -63,7 +59,7 @@ async function prune(): Promise<void> {
   for (const name of await caches.keys()) {
     if (isShellCache(name) && name !== SHELL) await caches.delete(name);
   }
-  const keep = new Set(__SW_AUDIO__.map((sha) => audioUrl(BASE, sha)));
+  const keep = new Set(STORIES_SHELL.audio.map((sha) => audioUrl(BASE, sha)));
   const audio = await caches.open(AUDIO);
   for (const request of await audio.keys()) {
     if (!keep.has(new URL(request.url).pathname)) await audio.delete(request);
