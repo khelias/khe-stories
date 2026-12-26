@@ -47,6 +47,7 @@ const et = {
   filmClose: 'Sulge film',
 
   pathLabel: 'Juttude rada',
+  pathLanguage: '',
   pathList: 'Kõik jutud',
   pathNew: 'Uus jutt',
   pathOpen: 'Ava eesriie',
@@ -156,6 +157,7 @@ const en: Record<CopyKey, string> = {
   filmClose: 'Close the film',
 
   pathLabel: 'The path of stories',
+  pathLanguage: 'Read aloud in Estonian',
   pathList: 'All stories',
   pathNew: 'A new story',
   pathOpen: 'Open the curtain',

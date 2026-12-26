@@ -454,6 +454,12 @@ body:not([data-view="path"]) .path {
   color: #fff;
 }
 
+.path-language {
+  margin: 6px 0 0;
+  color: #b9c3ee;
+  font-size: 14px;
+}
+
 .path-list,
 .library-back {
   display: inline-flex;
@@ -1839,7 +1845,15 @@ body[data-playing] .icon-pause {
 
   .path-here {
     flex-direction: row;
-    gap: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px 20px;
+  }
+
+  .path-language {
+    flex-basis: 100%;
+    margin: 0;
+    text-align: center;
   }
 
   body:has(.khe-analytics-consent) .path-sheet {
