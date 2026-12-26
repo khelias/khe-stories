@@ -1,5 +1,5 @@
 import { copyFileSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { buildE2e, FAMILY_CONTENT, FILM, PUBLIC_CONTENT } from './build.ts';
+import { buildE2e, buildKit, FAMILY_CONTENT, FILM, PUBLIC_CONTENT } from './build.ts';
 
 export default function globalSetup(): void {
   const catalog = JSON.parse(readFileSync('demo/catalog.json', 'utf8')) as { stories: object[] };
@@ -10,6 +10,8 @@ export default function globalSetup(): void {
     writeFileSync(`${content}/catalog.json`, JSON.stringify(catalog));
   }
   copyFileSync('e2e/compose.json', `${FAMILY_CONTENT}/compose.json`);
+  buildKit('public');
+  buildKit('family');
   buildE2e(PUBLIC_CONTENT, 'public');
   buildE2e(FAMILY_CONTENT, 'family');
 }

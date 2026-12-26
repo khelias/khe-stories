@@ -4,8 +4,8 @@ Workspace-wide rules (push, review, docs, estate ADRs) are in [khe-workspace
 `AGENTS.md`](https://github.com/khelias/khe-workspace/blob/main/AGENTS.md).
 
 Unejänku, the bedtime stories app: public code with invented demo stories;
-the family's stories live in a private repo that builds this app at a pinned
-commit and deploys it
+the family's stories live in a private repo that adds them to the app this
+repo's CI has built, and deploys it
 ([estate ADR-031](https://github.com/khelias/khe-architecture/blob/main/decisions/031-stories-public-app-private-stories-audio-outside-git.md)).
 The app's own decisions are in [docs/decisions/](docs/decisions/)
 ([ADR-001](docs/decisions/001-unejanku-app.md): Vite and TypeScript without a
@@ -48,9 +48,16 @@ worker deciding by URL). The content contract is
   the recording of her idea, her recent requests and the notification
   permission. It talks to `server/` under `/api/`.
 - `src/resume.ts` - where listening stopped, `unejanku:v1:pos:<route>`.
+- `build/place.ts` - adds a content directory's stories to a build made
+  without them: the content block in `index.html`, the hashed files,
+  `catalog.json` and the worker's file list. It runs at the family's home
+  server as it is, so it and what it imports (`build/content.ts`,
+  `src/content.ts`, `src/builds.ts`, `src/offline-names.ts`) import no npm
+  package ([estate ADR-001](https://github.com/khelias/khe-architecture/blob/main/decisions/001-repo-per-product.md); a test runs it without any).
 - `src/sw.ts` - the service worker; `build/sw.ts` compiles it per build and
-  hashes its sources and workbox's version into the cache name, so a failed
-  install never deletes the cache the running worker uses. A
+  `build/place.ts` hashes every file, the compiled worker among them, into the
+  cache name, so a failed install never deletes the cache the running worker
+  uses. A
   push wakes it with no payload, and it asks `/api/notices` what to show;
   `src/notices.ts` shows the newest notice of each story.
 - `public/icon.svg` - the app icon's master. `icon-180.png` (opaque, for iOS),
@@ -102,9 +109,10 @@ worker deciding by URL). The content contract is
 Node 26 (`.nvmrc`), npm.
 
 - `npm run dev` - the public build over `demo/`; `STORIES_BUILD=family npm run dev` for the other.
-- `npm run build` - typecheck, then `output/public` and `output/family`.
-  `STORIES_CONTENT=<dir>` builds other content, `STORIES_OUT=<dir>` writes
-  elsewhere.
+- `npm run build` - typecheck, both builds without stories in `output/kit/`,
+  then with those of `demo/` in `output/public` and `output/family`.
+- `node build/place.ts <kit> <content> <out>` - a build with other stories:
+  `<kit>` is `output/kit/public` or `output/kit/family`.
 - `npm run lint` - eslint and `khe-design-lint`.
 - `npm run typecheck`, `npm test` (Vitest: the contract, the resume rules,
   both builds' output, the request service), `npm run test:e2e` (Playwright over both builds:
@@ -134,7 +142,8 @@ yet.
    names the private repo lists print nothing.
 2. **The contract is the interface.** A change to it updates
    `docs/content.md`, `src/content.ts` and its tests in the same commit, and
-   the private repo's export follows.
+   the private repo's export follows. Until it does, that repo's deploy stays
+   on the last app that took its stories and ends red.
 3. **The worker never handles `audio/`.** Unsaved audio goes to the network
    as if there were no worker; only a listener's tap puts audio in the cache.
 4. **Strings** are in `src/copy.ts` in both languages, in correct Estonian.
@@ -153,8 +162,10 @@ never automerges and waits seven days (estate ADR-008), and `@khelias/ui`
 is never automerged (estate ADR-014).
 Renovate leaves `reader/` alone (`ignorePaths`): its pins decide how a story
 sounds, so they move by hand, with a new voice tag in the private repo.
-The app does not deploy from here: the private stories repo builds the
-commit its `app.ref` names. The request service does: every merge to `main`
+A merge to `main` ships the app too: once the checks pass, CI commits both
+builds, without stories, to the branch `site`, and the private stories repo
+puts the newest one live with its next push or by the next morning. Never
+commit to `site` by hand. The request service goes live sooner: every merge to `main`
 publishes `ghcr.io/khelias/khe-stories-server` (`sha-<commit>` with SBOM,
 provenance and an attestation, then `main`), and CI's `Pin homelab` job runs
 `scripts/pin-homelab.sh` with the `khe-stories-pins` App's token from the

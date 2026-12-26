@@ -1,11 +1,11 @@
 // The Unejänku player: the library of stories behind the path (path.ts), the story page and,
 // once it plays, the same page as the listening view: the picture sharp, the sentence being
 // read below it, and the whole text one tap away with its paragraph lit. The stories come from the
-// build's catalog (`virtual:stories`, docs/content.md); paragraph starts are seconds into the
+// page's content block (docs/content.md); paragraph starts are seconds into the
 // audio. The sleep counter (sleep.ts) chains the next story when one ends.
 import { drawTile, markDay, pictureImage, renderArt } from './art.ts';
 import { fill as fillTemplate, type CopyKey } from './copy.ts';
-import { byTold, type CatalogEntry, type Paragraph, type Story, type StoryPath } from './content.ts';
+import { byTold, type BuiltStory, type Paragraph, type Story, type StoryPath } from './content.ts';
 import { timedLines, type Line } from './lines.ts';
 import { litPath, moonPhase } from './moon.ts';
 import { audioUrl, LIST_HASH, savedUrl } from './offline-names.ts';
@@ -14,13 +14,6 @@ import type { OfflineStore } from './offline.ts';
 import { startPath } from './path.ts';
 import { localPositions, positionFor, savePosition, SAVE_EVERY_MS } from './resume.ts';
 import { COUNTS, DIM_SECONDS, startSleep } from './sleep.ts';
-
-export interface BuiltStory extends CatalogEntry {
-  /** The URL of the story's JSON. */
-  readonly data: string;
-  /** The URL of the story's picture, or null for the fallback scene. */
-  readonly picture: string | null;
-}
 
 interface Card {
   readonly card: HTMLAnchorElement;

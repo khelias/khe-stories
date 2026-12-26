@@ -3,10 +3,8 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { buildPath, checkArt, checkPathWebp, checkWebp, ContentError, parseCatalog, parseCompose, parsePath, parseStory, storiesFor, type BuildName, type Catalog, type CatalogEntry, type Compose, type Story, type StoryPath } from '../src/content.ts';
+import { buildPath, checkArt, checkPathWebp, checkWebp, ContentError, parseCatalog, parseCompose, parsePath, parseStory, storiesFor, type BuildName, type Catalog, type CatalogEntry, type Compose, type PageContent, type Story, type StoryPath } from '../src/content.ts';
 import { AUDIO_FILE, AUDIO_PREFIX, shaUnder } from '../src/offline-names.ts';
-
-const VIRTUAL_ID = 'virtual:stories';
 
 interface LoadedStory {
   readonly entry: CatalogEntry;
@@ -25,7 +23,7 @@ interface Picture {
   readonly file: string;
 }
 
-interface Content {
+export interface Content {
   readonly catalog: Catalog;
   readonly stories: readonly LoadedStory[];
   /** What the compose view offers; null without `compose.json`, which only the family build reads. */
@@ -59,7 +57,7 @@ function readArt(dir: string, name: string): Picture {
 const readJson = (path: string) => JSON.parse(readText(path)) as unknown;
 
 /** Every file the build writes for its stories, by path under the base, with its type. */
-const servedFiles = ({ stories, pathPictures }: Content) => new Map<string, { type: string; body: string | Uint8Array }>([
+export const servedFiles = ({ stories, pathPictures }: Content) => new Map<string, { type: string; body: string | Uint8Array }>([
   ...stories.flatMap(({ file, json, picture }) => [
     [file, { type: 'application/json', body: json }] as const,
     ...(picture ? [[picture.file, picture] as const] : []),
@@ -92,7 +90,7 @@ function readPath(dir: string, base: string, routes: ReadonlySet<string>): Pick<
 }
 
 /** A content directory's stories for one build, every file checked. */
-function loadContent(dir: string, build: BuildName, base: string): Content {
+export function loadContent(dir: string, build: BuildName, base: string): Content {
   const compose = readCompose(dir, build);
   const catalog = parseCatalog(readJson(join(dir, 'catalog.json')));
   const stories = storiesFor(build, catalog).map((entry) => {
@@ -136,43 +134,47 @@ export function serveAudio(dir: string, sha: string, request: IncomingMessage, r
   createReadStream(path, { start, end }).pipe(response);
 }
 
-/**
- * The stories of one build as the module `virtual:stories`: each catalog entry with the
- * URL of its story JSON and of its picture, the compose view's choices or null, and the path. The build emits both as hashed assets and `catalog.json`
- * (the build's own catalog, which the deploy, the leak check and the worker read); the dev
- * server serves the same paths, and the audio, from the content directory.
- */
+const CONTENT_BLOCK = /<script type="application\/json" id="stories-content" data-build="(public|family)">(?=<\/script>)/;
+
+/** Where the stories go in a page made without them. */
+export const emptyBlock = (build: BuildName) => `<script type="application/json" id="stories-content" data-build="${build}"></script>`;
+
+/** Which build a page without its stories is, from its content block. */
+export function builtFor(html: string): BuildName {
+  const build = CONTENT_BLOCK.exec(html)?.[1];
+  if (build !== 'public' && build !== 'family') throw new Error('index.html has no empty stories-content block');
+  return build;
+}
+
+/** The page with its stories: each catalog entry with the URLs of its story JSON and its picture, the compose
+ *  view's choices or null, and the path. */
+export function fillPage(html: string, { stories, compose, path }: Content, base: string): string {
+  const content: PageContent = {
+    stories: stories.map(({ entry, file, picture }) => ({ ...entry, data: `${base}${file}`, picture: picture && `${base}${picture.file}` })),
+    compose,
+    path,
+  };
+  builtFor(html);
+  // No `<` in the JSON, so nothing in a story ends the block.
+  return html.replace(CONTENT_BLOCK, (open) => open + JSON.stringify(content).replaceAll('<', '\\u003c'));
+}
+
+/** The dev server's stories: the page filled and the files served from the content directory, the audio too.
+ *  A build holds no stories; build/place.ts adds them. */
 export function contentPlugin(build: BuildName, base: string, contentDir: string): Plugin {
   const dir = resolve(contentDir);
   let content: Content | null = null;
   const load = () => (content ??= loadContent(dir, build, base));
   return {
     name: 'stories-content',
-    buildStart() {
-      content = null;
-    },
-    resolveId: (id) => (id === VIRTUAL_ID ? `\0${VIRTUAL_ID}` : undefined),
-    load(id) {
-      if (id !== `\0${VIRTUAL_ID}`) return undefined;
-      const { stories, compose, path } = load();
-      this.addWatchFile(join(dir, 'catalog.json'));
-      if (compose) this.addWatchFile(join(dir, 'compose.json'));
-      this.addWatchFile(join(dir, 'path.json'));
-      for (const { entry } of stories) {
-        this.addWatchFile(join(dir, 'stories', `${entry.route}.json`));
-        if (entry.art !== null) this.addWatchFile(join(dir, 'art', entry.art));
-      }
-      const list = stories.map(({ entry, file, picture }) => ({ ...entry, data: `${base}${file}`, picture: picture && `${base}${picture.file}` }));
-      return `export const BUILD = ${JSON.stringify(build)};\nexport const stories = ${JSON.stringify(list)};\nexport const compose = ${JSON.stringify(compose)};\nexport const path = ${JSON.stringify(path)};\n`;
-    },
-    generateBundle() {
-      const content = load();
-      for (const [fileName, { body }] of servedFiles(content)) this.emitFile({ type: 'asset', fileName, source: body });
-      this.emitFile({ type: 'asset', fileName: 'catalog.json', source: `${JSON.stringify(content.catalog, null, 2)}\n` });
-    },
+    apply: 'serve',
+    transformIndexHtml: { order: 'post', handler: (html) => fillPage(html, load(), base) },
     configureServer(server) {
-      server.watcher.on('change', (path) => {
-        if (path.startsWith(dir)) content = null;
+      server.watcher.add(dir);
+      server.watcher.on('all', (_, path) => {
+        if (!path.startsWith(dir)) return;
+        content = null;
+        server.ws.send({ type: 'full-reload' });
       });
       server.middlewares.use((request, response, next) => {
         const path = new URL(request.url ?? '/', 'http://localhost').pathname;

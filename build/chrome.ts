@@ -6,6 +6,7 @@ import { viewInitScript } from '@khelias/ui/view';
 import { BUILDS, PAPER, siteLinks } from '../src/builds.ts';
 import { COPY, type CopyKey } from '../src/copy.ts';
 import type { BuildName } from '../src/content.ts';
+import { emptyBlock } from './content.ts';
 
 // The public build is a product page of khe.ee in the family header and footer (estate
 // ADR-035 point 11); the family build on stories.khe.ee shows only the product view, set on
@@ -13,7 +14,7 @@ import type { BuildName } from '../src/content.ts';
 const PUBLIC_URL = `https://khe.ee${BUILDS.public.base}`;
 // Cloudflare Web Analytics' site token, public by design: the beacon sends it from every page.
 const ANALYTICS_TOKEN = '58734ed4ae1e4b4e8a8f8f7d50ff74f2';
-export const MARKERS = ['stories-head', 'site-view', 'site-header', 'library-note', 'site-footer'] as const;
+export const MARKERS = ['stories-head', 'site-view', 'site-header', 'library-note', 'site-footer', 'stories-content'] as const;
 
 const et = (key: CopyKey): string => COPY.et[key];
 /** The same, for an attribute value or text in the head. */
@@ -179,7 +180,9 @@ export function chromePlugin(build: BuildName): Plugin {
           .replace(marker('site-view'), (_, indent: string) => (frame ? `${indent}<script>${viewInitScript(base)}</script>` : ''))
           .replace(marker('site-header'), (_, indent: string) => (frame ? header(base, indent) : renderStoriesHeader(base, indent)))
           .replace(marker('library-note'), (_, indent: string) => `${indent}${libraryNote(build)}`)
-          .replace(marker('site-footer'), (_, indent: string) => (frame ? footer(build, indent) : renderStoriesFooter(build, indent)));
+          .replace(marker('site-footer'), (_, indent: string) => (frame ? footer(build, indent) : renderStoriesFooter(build, indent)))
+          // Empty here: build/place.ts, or the dev server, puts the stories in.
+          .replace(marker('stories-content'), (_, indent: string) => indent + emptyBlock(build));
         const left = MARKERS.find((name) => filled.includes(`<!-- ${name} -->`));
         if (left) throw new Error(`index.html: the ${left} marker was not filled`);
         return filled;

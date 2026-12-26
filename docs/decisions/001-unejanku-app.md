@@ -41,7 +41,10 @@ component model, and its state is one open story and one audio element.
    `stories/<route>.json` per story, audio addressed by its sha256 and never
    bundled. It is the only thing the private repo's tools and this app share;
    either side can change as long as the contract holds, and `src/content.ts`
-   checks it at every build.
+   checks it whenever stories are added. The app is built without any, and
+   `build/place.ts`, which needs no npm package, adds a content directory's: the
+   catalog into a data block in the page, the rest as hashed files (amended
+   2026-12-26, [estate ADR-001](https://github.com/khelias/khe-architecture/blob/main/decisions/001-repo-per-product.md)).
 5. **The service worker decides by URL alone**: `audio/` is never handled,
    `saved/` only from Cache Storage with `workbox-range-requests` slicing the
    stored file, navigations network first, the shell and the texts from a
@@ -56,8 +59,7 @@ component model, and its state is one open story and one audio element.
 - **React, as khe-trips.** Nothing on the page re-renders but a list of cards
   and a list of paragraphs; React would be most of the bundle.
 - **Fetch `catalog.json` at run time.** The page would wait on a request
-  before it could draw a card; the catalog in the bundle is one request
-  fewer, and the bundle's hash already changes with it.
+  before it could draw a card; the catalog in the page is one request fewer.
 
 ## Consequences
 
@@ -66,4 +68,5 @@ component model, and its state is one open story and one audio element.
 - A change to the header's look reaches this app with a new `@khelias/ui`; a
   change to khe-sites' other tokens is restated here when wanted.
 - Any change to the content contract is a change on both sides: this repo
-  first, then the private repo's export, then its pinned commit.
+  first, then the private repo's export, whose deploy stays on the last app that
+  took its stories until then.

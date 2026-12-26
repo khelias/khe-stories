@@ -1,15 +1,19 @@
 // Both builds over the demo stories, checked as khe-sites checked this page, and the public
 // build over a catalog with an unpublished story, which must not reach its output.
+import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { ROOM_IDS } from '@khelias/ui/rooms';
 import { viewInitScript } from '@khelias/ui/view';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { MARKERS } from '../build/chrome.ts';
+import { place } from '../build/place.ts';
 import { BUILDS, PAPER } from '../src/builds.ts';
+import type { PageContent } from '../src/content.ts';
 import { COPY } from '../src/copy.ts';
+import type { WorkerShell } from '../src/offline-names.ts';
 
 const temporary: string[] = [];
 const tempDir = (prefix: string) => {
@@ -21,18 +25,23 @@ afterAll(() => {
   for (const dir of temporary) rmSync(dir, { recursive: true, force: true });
 });
 
-async function buildInto(name: 'public' | 'family', content = 'demo'): Promise<string> {
-  const out = tempDir(`stories-${name}-`);
+async function buildKit(name: 'public' | 'family'): Promise<string> {
+  const out = tempDir(`stories-kit-${name}-`);
   process.env.STORIES_BUILD = name;
-  process.env.STORIES_CONTENT = content;
   process.env.STORIES_OUT = out;
   try {
     await build({ configFile: 'vite.config.ts', logLevel: 'silent' });
   } finally {
     delete process.env.STORIES_BUILD;
-    delete process.env.STORIES_CONTENT;
     delete process.env.STORIES_OUT;
   }
+  return out;
+}
+
+/** The build with a content directory's stories in it, as the homelab makes it. */
+function buildInto(name: 'public' | 'family', content = 'demo'): string {
+  const out = tempDir(`stories-${name}-`);
+  place(kits[name], content, out);
   return out;
 }
 
@@ -44,11 +53,14 @@ function files(dir: string): string[] {
 
 const count = (text: string, pattern: RegExp) => (text.match(pattern) ?? []).length;
 const COMPOSE = { cast: [{ id: 'siil', name: 'Väljamõeldud siil' }], places: [{ id: 'mets', name: 'Mets' }], kinds: [{ id: 'naljakas', name: 'Naljakas' }] };
+const kits: Record<'public' | 'family', string> = { public: '', family: '' };
 const outputs: Record<'public' | 'family', string> = { public: '', family: '' };
 
 beforeAll(async () => {
-  outputs.public = await buildInto('public');
-  outputs.family = await buildInto('family');
+  for (const name of ['public', 'family'] as const) {
+    kits[name] = await buildKit(name);
+    outputs[name] = buildInto(name);
+  }
 });
 
 describe.each(['public', 'family'] as const)('the %s build', (name) => {
@@ -112,6 +124,82 @@ describe.each(['public', 'family'] as const)('the %s build', (name) => {
   });
 });
 
+describe('adding the stories', () => {
+  const content = () => {
+    const dir = tempDir('stories-content-');
+    cpSync('demo', dir, { recursive: true });
+    return dir;
+  };
+  const shellOf = (out: string) => {
+    const worker = readFileSync(join(out, 'sw.js'), 'utf8');
+    return JSON.parse(/^const STORIES_SHELL=(.*);$/m.exec(worker)?.[1] ?? '') as WorkerShell;
+  };
+
+  it('starts from a build that holds none', () => {
+    for (const kit of Object.values(kits)) {
+      expect(readFileSync(join(kit, 'index.html'), 'utf8')).toMatch(/id="stories-content" data-build="(public|family)"><\/script>/);
+      expect(existsSync(join(kit, 'catalog.json'))).toBe(false);
+      for (const file of files(kit).filter((path) => /\.(js|html|json)$/.test(path))) expect(readFileSync(file, 'utf8'), file).not.toContain('siil-otsis-und');
+    }
+  });
+
+  it('gives the worker every file of the build but its own, the catalog and robots.txt', () => {
+    for (const out of Object.values(outputs)) {
+      const { precache, audio } = shellOf(out);
+      const written = files(out).map((file) => relative(out, file).replaceAll('\\', '/'));
+      expect([...precache].sort()).toEqual(['', ...written.filter((file) => !['index.html', 'sw.js', 'catalog.json', 'robots.txt'].includes(file))].sort());
+      expect(audio.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('makes the same build twice, and a new version from a changed text', () => {
+    const dir = content();
+    const { version } = shellOf(outputs.public);
+    expect(shellOf(buildInto('public', dir)).version).toBe(version);
+    const story = join(dir, 'stories', 'siil-otsis-und.json');
+    writeFileSync(story, readFileSync(story, 'utf8').replace('"text": "', '"text": "Ükskord. '));
+    expect(shellOf(buildInto('public', dir)).version).not.toBe(version);
+  });
+
+  it('gives a new version when only the worker\'s own code changes', () => {
+    const kit = join(tempDir('stories-kit-'), 'kit');
+    cpSync(kits.public, kit, { recursive: true });
+    const worker = join(kit, 'sw.js');
+    writeFileSync(worker, `${readFileSync(worker, 'utf8')}\n// changed`);
+    const out = tempDir('stories-out-');
+    place(kit, 'demo', out);
+    expect(shellOf(out).version).not.toBe(shellOf(outputs.public).version);
+  });
+
+  it('keeps a title from ending the page\'s content block', () => {
+    const dir = content();
+    const title = '</script><b>$& $1';
+    for (const file of ['catalog.json', join('stories', 'siil-otsis-und.json')]) {
+      const path = join(dir, file);
+      writeFileSync(path, readFileSync(path, 'utf8').replace('"Siil, kes otsis und"', () => JSON.stringify(title)));
+    }
+    const html = readFileSync(join(buildInto('public', dir), 'index.html'), 'utf8');
+    const block = html.slice(html.indexOf('id="stories-content"'));
+    const { stories } = JSON.parse(block.slice(block.indexOf('>') + 1, block.indexOf('</script>'))) as PageContent;
+    expect(stories.map((story) => story.title)).toContain(title);
+  });
+
+  it('refuses to empty a folder that holds no build', () => {
+    const out = tempDir('stories-other-');
+    writeFileSync(join(out, 'kiri.txt'), 'alles');
+    expect(() => { place(kits.public, 'demo', out); }).toThrow(/holds no build/);
+    expect(existsSync(join(out, 'kiri.txt'))).toBe(true);
+  });
+
+  it('runs on Node alone, with no package installed', () => {
+    const bare = tempDir('stories-bare-');
+    for (const folder of ['build', 'src', 'server']) cpSync(folder, join(bare, folder), { recursive: true });
+    const out = join(bare, 'out');
+    execFileSync(process.execPath, [join(bare, 'build', 'place.ts'), kits.family, resolve('demo'), out], { cwd: bare, stdio: 'pipe' });
+    expect(files(out).length).toBe(files(outputs.family).length);
+  });
+});
+
 describe('the public build', () => {
   const html = () => readFileSync(join(outputs.public, 'index.html'), 'utf8');
 
@@ -141,7 +229,7 @@ describe('the public build', () => {
     expect(html()).toMatch(/<p class="library-note"><span data-i18n="someStories">Siin on mõned jutud kogust, ülejäänud jäävad perele\.<\/span> <a href="https:\/\/stories\.khe\.ee\/\?lang=et" data-i18n="familyLink" data-link="family">Perele<\/a><\/p>/);
   });
 
-  it('holds no story the catalog has not published', async () => {
+  it('holds no story the catalog has not published', () => {
     const content = tempDir('stories-content-');
     cpSync('demo', content, { recursive: true });
     const catalog = JSON.parse(readFileSync(join(content, 'catalog.json'), 'utf8')) as { stories: { route: string; published: string | null; art: string }[] };
@@ -156,7 +244,7 @@ describe('the public build', () => {
     const place = readFileSync(join(content, 'art', 'konn-tahtis-lennata.webp'));
     place[place.length - 1] = (place[place.length - 1] ?? 0) ^ 1;
     writeFileSync(join(content, 'path', 'hidden.webp'), place);
-    const out = await buildInto('public', content);
+    const out = buildInto('public', content);
     const story = JSON.parse(readFileSync(join(content, 'stories', `${hidden.route}.json`), 'utf8')) as { title: string; paragraphs: { text: string }[] };
     for (const file of files(out).filter((path) => !path.endsWith('.woff2') && !path.endsWith('.png'))) {
       const text = readFileSync(file, 'utf8');
@@ -192,24 +280,24 @@ describe('the public build', () => {
     ['a PNG named .webp', (content: string) => { cpSync('public/icon-512.png', join(content, 'art', 'konn-tahtis-lennata.webp')); }, /not a WEBP/],
     ['no path.json', (content: string) => { rmSync(join(content, 'path.json')); }, /path\.json/],
     ['compose.json, which holds the family\'s names', (content: string) => { writeFileSync(join(content, 'compose.json'), JSON.stringify(COMPOSE)); }, /compose\.json/],
-  ])('fails on %s', async (_, spoil, problem) => {
+  ])('fails on %s', (_, spoil, problem) => {
     const content = tempDir('stories-content-');
     cpSync('demo', content, { recursive: true });
     spoil(content);
-    await expect(buildInto('public', content)).rejects.toThrow(problem);
+    expect(() => buildInto('public', content)).toThrow(problem);
   });
 });
 
 describe('the family build', () => {
   const html = () => readFileSync(join(outputs.family, 'index.html'), 'utf8');
 
-  it('checks compose.json and fails on a bad one', async () => {
+  it('checks compose.json and fails on a bad one', () => {
     const content = tempDir('stories-content-');
     cpSync('demo', content, { recursive: true });
     writeFileSync(join(content, 'compose.json'), JSON.stringify(COMPOSE));
-    await buildInto('family', content);
+    buildInto('family', content);
     writeFileSync(join(content, 'compose.json'), JSON.stringify({ ...COMPOSE, kinds: [] }));
-    await expect(buildInto('family', content)).rejects.toThrow(/compose\.kinds/);
+    expect(() => buildInto('family', content)).toThrow(/compose\.kinds/);
   });
 
   it('shows the product view only, with no analytics and no indexing', () => {
