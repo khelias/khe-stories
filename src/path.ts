@@ -151,10 +151,11 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
   const actionLabel = make('span', '');
   const actionLength = make('small', '');
   action.append(actionLabel, actionLength);
+  const language = make('p', 'path-language');
   const list = make('a', 'path-list');
   list.href = listHash;
   list.dataset.i18n = 'pathList';
-  const place = make('div', 'path-here', title, action);
+  const place = make('div', 'path-here', title, action, language);
   const sheet = make('div', 'path-sheet', place, list);
   root.append(world, walk, moonButton, says, sheet);
 
@@ -285,6 +286,9 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     actionLabel.textContent = does;
     actionLength.textContent = length;
     actionLength.hidden = !length;
+    // Empty in Estonian: the English page says before Play that the story is not in English.
+    language.textContent = length ? text('pathLanguage') : '';
+    language.hidden = !language.textContent;
   }
 
   action.addEventListener('click', (event) => {
