@@ -1,21 +1,26 @@
-MIT License
+Copyright (c) 2026 Kaido Henrik Elias. All rights reserved.
 
-Copyright (c) 2026 Kaido Henrik Elias
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+This source is public so that it can be read. Beyond what the law and GitHub's
+Terms of Service allow, no part of it (code, pictures, sounds, texts or stories)
+may be copied, changed, published, distributed, sold or used in another app or
+service without written permission from the copyright holder.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+IMPLIED. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES
+OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.
+
+Work by others in this repository stays under its own licence:
+
+- the typeface Source Serif 4, under src/fonts/OFL.txt
+- load_audio in reader/xtts.py, adapted from the Coqui TTS fork that
+  https://huggingface.co/tartuNLP/XTTS-v2-est ships, under the Mozilla Public
+  License 2.0, https://mozilla.org/MPL/2.0/
+- the packages named in package-lock.json, reader/requirements.txt and
+  reader/requirements-linux.txt
+
+The recordings in demo/audio/ are also under the terms named in
+demo/audio/LICENSE.
+
+Versions published before this text replaced the MIT licence (27 December 2026)
+stay under MIT, as their own LICENSE says. MIT never covered the recordings in
+demo/audio/.
