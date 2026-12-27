@@ -1,4 +1,8 @@
 Copyright (c) 2026 Kaido Henrik Elias
 
-The audio in this folder is not covered by the MIT licence of the code in the
-repository root: all rights reserved.
+All rights reserved. The MIT licence of the versions before 27 December 2026
+never covered the audio in this folder.
+
+It is the output of the XTTS v2 model, so the Coqui Public Model License, which
+allows no commercial use, applies to it too:
+https://huggingface.co/coqui/XTTS-v2/blob/main/LICENSE.txt

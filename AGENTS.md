@@ -77,8 +77,7 @@ worker deciding by URL). The content contract is
   ([khe-ui ADR-006](https://github.com/khelias/khe-ui/blob/main/docs/decisions/006-the-demo-line-links-the-real-site.md)).
 - `demo/` - the demo content: invented stories, no family names, no real
   places, their pictures in `demo/art/` and a path of plain shapes in
-  `demo/path/`. Its audio is all rights
-  reserved (`demo/audio/LICENSE`).
+  `demo/path/`.
 - `e2e/server.ts` - serves a build as nginx will, for e2e and `preview`.
   The e2e family build adds `e2e/compose.json` to the demo content.
 - `server/` - the request service
@@ -147,6 +146,8 @@ yet.
 3. **The worker never handles `audio/`.** Unsaved audio goes to the network
    as if there were no worker; only a listener's tap puts audio in the cache.
 4. **Strings** are in `src/copy.ts` in both languages, in correct Estonian.
+5. **The repo is all rights reserved**, no longer MIT (`LICENSE`): others'
+   work that joins it is named there with its own licence.
 
 ## Automated writers
 
