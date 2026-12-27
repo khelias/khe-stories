@@ -1,17 +1,9 @@
+import { chooseLocale, readLocale, syncUrlLocale } from '@khelias/ui/locale';
 import { setRoomsLocale } from '@khelias/ui/rooms';
-import { COPY, isLocale, type CopyKey, type Locale } from './copy.ts';
-import { storage } from './storage.ts';
+import { COPY, LOCALES, isLocale, type CopyKey, type Locale } from './copy.ts';
 
 // The language the visitor chose, the key every khe.ee page shares on its origin.
 const STORAGE_KEY = 'app_locale';
-
-function initialLocale(): Locale {
-  const params = new URLSearchParams(window.location.search);
-  const asked = params.get('lang') ?? params.get('locale');
-  if (isLocale(asked)) return asked;
-  const kept = storage.get(STORAGE_KEY);
-  return isLocale(kept) ? kept : 'et';
-}
 
 function each(selector: string, apply: (node: Element, key: CopyKey) => void, attribute: string): void {
   document.querySelectorAll(selector).forEach((node) => {
@@ -42,10 +34,6 @@ export function startLocale(links: Readonly<Record<string, (locale: Locale) => s
     for (const selector of ['meta[property="og:title"]', 'meta[name="twitter:title"]']) {
       document.querySelector(selector)?.setAttribute('content', copy.title);
     }
-    const url = new URL(window.location.href);
-    url.searchParams.set('lang', locale);
-    url.searchParams.delete('locale');
-    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
 
     each('[data-i18n]', (node, key) => { node.textContent = copy[key]; }, 'data-i18n');
     each('[data-i18n-html]', (node, key) => { node.innerHTML = copy[key]; }, 'data-i18n-html');
@@ -64,10 +52,11 @@ export function startLocale(links: Readonly<Record<string, (locale: Locale) => s
     button.addEventListener('click', () => {
       const locale = button.getAttribute('data-lang-option');
       if (!isLocale(locale)) return;
-      // Only a press is stored: every page on the origin shares app_locale, and a ?lang only shows a language.
-      storage.set(STORAGE_KEY, locale);
+      chooseLocale(locale, STORAGE_KEY);
       apply(locale);
     });
   });
-  apply(initialLocale());
+  const locale = readLocale({ key: STORAGE_KEY, locales: LOCALES, fallback: 'et' });
+  syncUrlLocale(locale);
+  apply(locale);
 }
