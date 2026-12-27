@@ -171,11 +171,15 @@ test('the public build keeps its bunny and name in both languages, and says it h
   }
 });
 
-test('a ?lang from a link is shown but only a press is stored', async ({ page }) => {
+test('a ?lang from a link is shown and not stored, and a press is remembered', async ({ page }) => {
   await page.goto(`${FAMILY_URL}/?lang=en`);
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   expect(await page.evaluate(() => localStorage.getItem('app_locale'))).toBeNull();
-  await page.locator('.app-header [data-lang-option="et"]').click();
+  await page.goto(`${FAMILY_URL}/`);
   await expect(page.locator('html')).toHaveAttribute('lang', 'et');
-  expect(await page.evaluate(() => localStorage.getItem('app_locale'))).toBe('et');
+  await page.locator('.app-header [data-lang-option="en"]').click();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  expect(await page.evaluate(() => localStorage.getItem('app_locale'))).toBe('en');
+  await page.goto(`${FAMILY_URL}/`);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 });
