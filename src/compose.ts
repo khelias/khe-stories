@@ -166,7 +166,7 @@ export function startCompose(compose: Compose, text: (key: CopyKey) => string): 
     el('div', { class: 'compose-bar' },
       // The story page's back button: stories.ts takes it back to the library.
       el('a', { class: 'glass-button', href: './', 'aria-label': text('back'), 'data-i18n-aria': 'back', 'data-story-close': '' }),
-      label('h1', 'composeTitle', text, { id: 'compose-title' })),
+      label('h1', 'composeTitle', text, { id: 'compose-title', tabindex: '-1' })),
     loadError, pairForm, requestForm, sent, recent, unpair);
   const back = view.querySelector('[data-story-close]');
   if (back) back.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg>';

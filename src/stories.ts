@@ -101,6 +101,8 @@ export interface Stories {
   readonly showLabels: () => void;
 }
 
+type View = 'story' | 'compose' | 'library' | 'path';
+
 export function startStories({ base, stories: entries, text, offline, composeHash, path }: StoriesOptions): Stories {
   const body = document.body;
   const audio = need<HTMLAudioElement>('[data-story-audio]');
@@ -164,6 +166,14 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   let dimmed = false;
 
   const inStory = () => body.getAttribute('data-view') === 'story';
+  /** When a change of view hides what held the focus, the new view takes it, so that a keyboard or
+   *  a screen reader goes on from there and not from the top of the page. */
+  function handOnFocus(view: View): void {
+    const held = document.activeElement;
+    if (!held || held === body || held.getClientRects().length) return;
+    const heir: Record<View, string> = { path: '.path-action', library: '#series-title', compose: '#compose-title', story: body.hasAttribute('data-listening') ? '.dock-play' : '#story-title' };
+    document.querySelector<HTMLElement>(heir[view])?.focus({ preventScroll: true });
+  }
   const resumeLabel = (t: number) => fillTemplate(text('resume'), { t: clock(t) });
   const minutes = (key: CopyKey, seconds: number) => fillTemplate(text(key), { n: Math.max(1, Math.round(seconds / 60)) });
   const resumeAt = ({ entry }: Item) => (entry.duration === null ? null : positionFor(localPositions.read(entry.route), entry.duration));
@@ -343,7 +353,10 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     offline.hold();
     body.setAttribute('data-started', '');
     body.setAttribute('data-playing', '');
-    if (inStory()) body.setAttribute('data-listening', '');
+    if (inStory()) {
+      body.setAttribute('data-listening', '');
+      handOnFocus('story');
+    }
     showLabels();
     showTime();
     showMini();
@@ -561,7 +574,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   // rewrites ?lang in place, and the entry behind holds the old language.
   const behind = () => (window.history.state as { behind?: string } | null)?.behind ?? null;
   const stamp = (query: string | null) => { window.history.replaceState({ behind: query }, ''); };
-  function viewAt(hash: string): 'story' | 'compose' | 'library' | 'path' {
+  function viewAt(hash: string): View {
     if (itemAt(hash)) return 'story';
     if (composeHash !== null && hash === composeHash) return 'compose';
     return hash === LIST_HASH ? 'library' : 'path';
@@ -585,6 +598,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     if (item) pathView.opened(item.entry.route);
     if (view === 'library' || view === 'path') showLabels();
     showMini();
+    handOnFocus(view);
   }
   items.forEach((item) => {
     item.card.addEventListener('click', (event) => {
