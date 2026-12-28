@@ -73,6 +73,11 @@ button {
   border-radius: 4px;
 }
 
+/* A heading takes the focus when its view opens; it is nothing to press, so it shows no ring. */
+:where(h1, h2)[tabindex="-1"]:focus {
+  outline: none;
+}
+
 body {
   font-family: var(--sans);
   background: var(--paper);

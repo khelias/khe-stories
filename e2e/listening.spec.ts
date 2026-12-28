@@ -63,6 +63,33 @@ test('playing a story turns its page into the listening view, and pausing keeps 
   await expect(page.locator('body')).toHaveAttribute('data-listening', '');
 });
 
+test('a keyboard goes on where the new view begins', async ({ page }) => {
+  await muted(page);
+  const heading = (id: string) => page.locator(`#${id}`);
+  await page.goto(`${FAMILY_URL}/`);
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'path');
+  // Nothing is taken when the page opens.
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  await page.locator('.path-list').press('Enter');
+  await expect(heading('series-title')).toBeFocused();
+  await page.locator(`.story-card[href="#${first.route}"]`).press('Enter');
+  await expect(heading('story-title')).toBeFocused();
+  await page.locator('[data-story-play]').press('Enter');
+  const pause = page.locator('.dock [data-player-play]');
+  await expect(pause).toBeFocused();
+  await expect(page.locator('body')).toHaveAttribute('data-playing', '');
+  await page.keyboard.press('Space');
+  await expect(page.locator('body')).not.toHaveAttribute('data-playing');
+  await page.locator('.story-back').press('Enter');
+  await expect(heading('series-title')).toBeFocused();
+  await page.locator('.library-back').press('Enter');
+  const go = page.locator('.path-action');
+  await expect(go).toBeFocused();
+  await go.press('Enter');
+  await expect(page.locator('body')).toHaveAttribute('data-listening', '');
+  await expect(pause).toBeFocused();
+});
+
 test('a day scene is dimmed while listening, and only then', async ({ page }) => {
   await muted(page);
   const scene = (colour: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><rect width="8" height="8" fill="${colour}"/></svg>`;
