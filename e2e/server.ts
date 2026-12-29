@@ -26,6 +26,8 @@ const TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.xml': 'text/xml',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain',
 };
@@ -52,7 +54,16 @@ createServer((request, response) => {
   let file = normalize(join(root, relative));
   // The SPA fallback never covers the audio paths, as in nginx: a missing file is a 404.
   if (!(file === root || file.startsWith(root + sep)) || /^(audio|saved|cdn-cgi)\//.test(relative)) return notFound();
-  if (!existsSync(file) || statSync(file).isDirectory()) file = join(root, 'index.html');
+  if (existsSync(file) && statSync(file).isDirectory()) {
+    if (!path.endsWith('/')) {
+      response.writeHead(301, { Location: `${path}/` });
+      response.end();
+      return;
+    }
+    file = join(file, 'index.html');
+  }
+  // Only the family's server answers an unknown address with the front page.
+  if (!existsSync(file) && build === 'family') file = join(root, 'index.html');
   if (!existsSync(file)) return notFound();
   const type = extname(file);
   response.setHeader('Content-Type', TYPES[type] ?? 'application/octet-stream');

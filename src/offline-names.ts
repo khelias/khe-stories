@@ -6,12 +6,6 @@ export const AUDIO_PREFIX = 'audio/';
 export const SAVED_PREFIX = 'saved/';
 /** An audio file's name, `<sha256>.m4a`, with the sha captured. */
 export const AUDIO_FILE = /^([0-9a-f]{64})\.m4a$/;
-/** The compose view's address in the family build, which a failed story's notice opens. */
-export const COMPOSE_HASH = '#uus-jutt';
-/** The list's address in a build that opens on the path (docs/decisions/003). */
-export const LIST_HASH = '#koik-jutud';
-/** The address of the page on how a story becomes a film, in a build whose content has it. */
-export const MAKING_HASH = '#kuidas-film';
 
 export const audioUrl = (base: string, sha: string) => `${base}${AUDIO_PREFIX}${sha}.m4a`;
 export const savedUrl = (base: string, sha: string) => `${base}${SAVED_PREFIX}${sha}.m4a`;
@@ -37,6 +31,8 @@ export interface WorkerShell {
   readonly base: string;
   /** Made from every file of the build. */
   readonly version: string;
+  /** The addresses of its pages, under the base (src/addresses.ts). */
+  readonly pages: readonly string[];
   /** The files it holds offline, under the base. */
   readonly precache: readonly string[];
   /** The audio its stories have. */

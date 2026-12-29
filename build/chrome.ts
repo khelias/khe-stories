@@ -3,7 +3,7 @@ import type { Plugin } from 'vite';
 import { escapeHtml, renderSiteHeader } from '@khelias/ui/site-header';
 import { renderSiteFooter } from '@khelias/ui/site-footer';
 import { viewInitScript } from '@khelias/ui/view';
-import { BUILDS, PAPER, siteLinks } from '../src/builds.ts';
+import { BUILDS, ORIGIN, PAPER, siteLinks } from '../src/builds.ts';
 import { COPY, type CopyKey } from '../src/copy.ts';
 import type { BuildName } from '../src/content.ts';
 import { emptyBlock } from './content.ts';
@@ -11,7 +11,7 @@ import { emptyBlock } from './content.ts';
 // The public build is a product page of khe.ee in the family header and footer (estate
 // ADR-035 point 11); the family build on stories.khe.ee shows only the product view, set on
 // <html> (estate ADR-031), with the app's own header and footer (estate ADR-035 point 12).
-const PUBLIC_URL = `https://khe.ee${BUILDS.public.base}`;
+const PUBLIC_URL = `${ORIGIN}${BUILDS.public.base}`;
 // Cloudflare Web Analytics' site token, public by design: the beacon sends it from every page.
 const ANALYTICS_TOKEN = '58734ed4ae1e4b4e8a8f8f7d50ff74f2';
 const CODE_URL = 'https://github.com/khelias/khe-stories';

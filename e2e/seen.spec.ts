@@ -12,7 +12,7 @@ const [first, second, silent] = parseCatalog(JSON.parse(readFileSync('demo/catal
 if (!first?.audio || !second?.audio || !silent) throw new Error('the demo needs two stories with audio first, and a third');
 
 const FAMILY_FRONT = `${FAMILY_URL}/`;
-const LIST = '#koik-jutud';
+const LIST = 'all/';
 
 /** A player that posts this once the page has asked; nothing when null. */
 async function player(page: Page, info: object | null): Promise<void> {
@@ -25,7 +25,7 @@ const seen = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getI
 const body = (page: Page) => page.locator('body');
 const film = (page: Page) => page.locator('[data-film] iframe');
 const front = (page: Page) => page.locator('.path-here .actions > :visible');
-const card = (page: Page, route: string) => page.locator(`.story-card[href="#${route}"]`);
+const card = (page: Page, route: string) => page.locator(`.story-card[href$="/${route}/"]`);
 
 test('a film that ends offers the next, which plays in its place, and marks its story', async ({ page }) => {
   await player(page, ENDED);
@@ -54,7 +54,7 @@ test('a film that ends offers the next, which plays in its place, and marks its 
 
 test('the same film again, and round from the last to the first', async ({ page }) => {
   await player(page, ENDED);
-  await page.goto(`${FAMILY_FRONT}#${second.route}`);
+  await page.goto(`${FAMILY_FRONT}${second.route}/`);
   await page.locator('[data-story-actions] .action-watch').click();
   await expect(page.locator('.film-next-title')).toHaveText(first.title);
   await page.unroute(/youtube/);
@@ -67,7 +67,7 @@ test('a film closed in its last seconds counts, one left halfway does not', asyn
   for (const [time, marks] of [[50, {}], [90, { [first.route]: 'film' }]] as const) {
     await page.unroute(/youtube/);
     await player(page, { playerState: 1, currentTime: time, duration: 100 });
-    await page.goto(`${FAMILY_FRONT}#${first.route}`);
+    await page.goto(`${FAMILY_FRONT}${first.route}/`);
     const told = page.evaluate(() => new Promise((resolve) => { window.addEventListener('message', resolve, { once: true }); }).then(() => true));
     await page.locator('[data-story-actions] .action-watch').click();
     await told;
@@ -81,7 +81,7 @@ test('a film closed in its last seconds counts, one left halfway does not', asyn
 
 test('only the player itself is listened to', async ({ page }) => {
   await player(page, null);
-  await page.goto(`${FAMILY_FRONT}#${first.route}`);
+  await page.goto(`${FAMILY_FRONT}${first.route}/`);
   await page.locator('[data-story-actions] .action-watch').click();
   await expect(film(page)).toBeVisible();
   await page.evaluate(async (info) => {
@@ -100,7 +100,7 @@ test('only the player itself is listened to', async ({ page }) => {
 test('a new story whose film came as the next one is new no longer', async ({ page }) => {
   await player(page, ENDED);
   await page.addInitScript(([known]) => { if (!localStorage.getItem('unejanku:v1:known')) localStorage.setItem('unejanku:v1:known', known ?? '[]'); }, [JSON.stringify([first.route, silent.route])]);
-  await page.goto(`${FAMILY_FRONT}#${first.route}`);
+  await page.goto(`${FAMILY_FRONT}${first.route}/`);
   await page.locator('[data-story-actions] .action-watch').click();
   await page.locator('.film-next').click();
   await expect(page.locator('.film-next-title')).toHaveText(first.title);
@@ -109,7 +109,7 @@ test('a new story whose film came as the next one is new no longer', async ({ pa
 
 test('without the network the offer closes', async ({ page, context }) => {
   await player(page, ENDED);
-  await page.goto(`${FAMILY_FRONT}#${first.route}`);
+  await page.goto(`${FAMILY_FRONT}${first.route}/`);
   await page.locator('[data-story-actions] .action-watch').click();
   await expect(page.locator('.film-end')).toBeVisible();
   await context.setOffline(true);
@@ -119,7 +119,7 @@ test('without the network the offer closes', async ({ page, context }) => {
 
 test('a film that ends without the network leaves nothing to tap', async ({ page }) => {
   await player(page, null);
-  await page.goto(`${FAMILY_FRONT}#${first.route}`);
+  await page.goto(`${FAMILY_FRONT}${first.route}/`);
   await page.locator('[data-story-actions] .action-watch').click();
   await expect(film(page)).toBeVisible();
   // The network was lost while the rest was already loaded: no `offline` event comes any more.
@@ -135,7 +135,7 @@ test('a film that ends without the network leaves nothing to tap', async ({ page
 test('on a phone held sideways a long title pushes nothing over anything', async ({ page }) => {
   await player(page, ENDED);
   await page.setViewportSize({ width: 667, height: 331 });
-  await page.goto(`${FAMILY_FRONT}#${first.route}`);
+  await page.goto(`${FAMILY_FRONT}${first.route}/`);
   await page.locator('[data-story-actions] .action-watch').click();
   await expect(page.locator('.film-end')).toBeVisible();
   await page.locator('.film-next-title').evaluate((node) => { node.textContent = 'Pikk pealkiri ja kadunud kuuvalguse laul'; });
@@ -158,7 +158,7 @@ test('with one film only the same one is offered', async ({ page }) => {
     writeFileSync(file, JSON.stringify(catalog));
     buildE2e(FAMILY_CONTENT, 'family');
     await player(page, ENDED);
-    await page.goto(`${FAMILY_FRONT}#${first.route}`);
+    await page.goto(`${FAMILY_FRONT}${first.route}/`);
     await page.locator('[data-story-actions] .action-watch').click();
     await expect(page.locator('.film-again')).toBeFocused();
     await expect(page.locator('.film-next')).toHaveCount(0);
@@ -200,6 +200,7 @@ test('a reading that cannot be loaded is not said to play', async ({ page }) => 
   await expect(page.locator('.path-title')).toHaveText(first.title);
   await page.locator('.path-action').click();
   await expect(page.locator('[data-story-no-reading]')).toBeVisible();
+  await expect(page.locator('body')).not.toHaveAttribute('data-listening');
   await page.goBack();
   await expect(page.locator('.path-action')).toHaveText('Kuula2 min');
 });
@@ -207,17 +208,17 @@ test('a reading that cannot be loaded is not said to play', async ({ page }) => 
 test('a reading heard to its end is marked, one the sleep counter goes on from too', async ({ page }) => {
   await muted(page);
   await page.addInitScript((key) => { localStorage.setItem(key, JSON.stringify({ count: 2, dim: false })); }, SLEEP_KEY);
-  await page.goto(`${FAMILY_FRONT}#${first.route}`);
+  await page.goto(`${FAMILY_FRONT}${first.route}/`);
   await page.locator('[data-story-play]').click();
   await expect(body(page)).toHaveAttribute('data-playing', '');
   await seek(page, 1);
-  await expect(page).toHaveURL(new RegExp(`#${second.route}$`), { timeout: 10_000 });
+  await expect(page).toHaveURL(new RegExp(`/${second.route}/(\\?lang=et)?$`), { timeout: 10_000 });
   expect(await seen(page)).toEqual({ [first.route]: 'heard' });
 });
 
 test('a reading stopped in its first seconds is not, one stopped in its last is', async ({ page }) => {
   await muted(page);
-  await page.goto(`${FAMILY_FRONT}#${first.route}`);
+  await page.goto(`${FAMILY_FRONT}${first.route}/`);
   await page.locator('[data-story-play]').click();
   await expect(body(page)).toHaveAttribute('data-playing', '');
   const pause = () => page.evaluate(() => { document.querySelector('audio')?.pause(); });
@@ -234,12 +235,12 @@ test('a reading stopped in its first seconds is not, one stopped in its last is'
 for (const [build, url, name] of [['family', FAMILY_FRONT, '.app-brand'], ['public', '/stories/', '.site-header__title']] as const) {
   test(`the ${build} header's name leads to the front, and the reading there says it plays`, async ({ page }) => {
     await muted(page);
-    await page.goto(`${url}?lang=et#${first.route}`);
+    await page.goto(`${url}${first.route}/?lang=et`);
     await page.evaluate(() => { document.body.dataset.sameLoad = ''; });
     await page.locator('[data-story-play]').click();
     await expect(body(page)).toHaveAttribute('data-playing', '');
     // The listening view has no header; the list does.
-    await page.evaluate((hash) => { window.location.hash = hash; }, LIST);
+    await page.evaluate(() => { window.location.hash = '#koik-jutud'; });
     await expect(body(page)).toHaveAttribute('data-view', 'library');
     await page.locator(name).click();
     await expect(body(page)).toHaveAttribute('data-view', 'path');
@@ -276,7 +277,7 @@ test('the rooms menu beside the name still opens', async ({ page }) => {
 });
 
 test('the name leads from the page on making films too', async ({ page }) => {
-  await page.goto('/stories/#kuidas-film');
+  await page.goto('/stories/making-of/');
   await expect(body(page)).toHaveAttribute('data-view', 'making');
   await page.locator('.site-header__title').click();
   await expect(body(page)).toHaveAttribute('data-view', 'path');
@@ -285,7 +286,7 @@ test('the name leads from the page on making films too', async ({ page }) => {
 test('on a story\'s page the film is first and bright, and "Kuula" where there is none', async ({ page, context }) => {
   const actions = page.locator('[data-story-actions] .action:visible');
   const colour = (at: number) => actions.nth(at).evaluate((node) => getComputedStyle(node).backgroundColor);
-  await page.goto(`${FAMILY_FRONT}#${first.route}`);
+  await page.goto(`${FAMILY_FRONT}${first.route}/`);
   await expect(actions).toHaveText(['Vaata filmi', 'Kuula2 min']);
   const bright = await colour(0);
   expect(await colour(1)).not.toBe(bright);
@@ -304,7 +305,7 @@ test('the front with a mark still fits a phone', async ({ page }) => {
     await expect(page.locator('.path-seen')).toBeVisible();
     const list = await page.locator('.path-list').boundingBox();
     expect((list?.y ?? 0) + (list?.height ?? 0)).toBeLessThanOrEqual(height);
-    await page.goto(`/stories/?lang=${lang}#${first.route}`);
+    await page.goto(`/stories/${first.route}/?lang=${lang}`);
     const actions = page.locator('[data-story-actions] .action');
     // As wide as a phone's own font; a bare Linux falls back to a much wider one.
     await page.addStyleTag({ content: '.pill.action { font-family: Arial, "Liberation Sans" !important; }' });

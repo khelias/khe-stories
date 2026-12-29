@@ -1,4 +1,4 @@
-// The page on how a story becomes a film, `#kuidas-film`: the content's own words and pictures
+// The page on how a story becomes a film: the content's own words and pictures
 // (docs/content.md "making.json"), then every story that has a film. The pictures are not kept
 // for offline, so one that cannot be had leaves its place, and comes back with the network.
 import { watchButton } from './actions.ts';

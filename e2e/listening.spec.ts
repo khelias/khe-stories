@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { parseCatalog } from '../src/content.ts';
-import { LIST_HASH } from '../src/offline-names.ts';
 import { positionKey } from '../src/resume.ts';
 import { SLEEP_KEY } from '../src/sleep.ts';
 import { muted, seek } from './audio.ts';
@@ -20,7 +19,7 @@ const playing = (page: Page) => page.evaluate(() => {
 
 test('playing a story turns its page into the listening view, and pausing keeps it', async ({ page }) => {
   await muted(page);
-  await page.goto(`/stories/#${first.route}`);
+  await page.goto(`/stories/${first.route}/`);
   await expect(page.locator('body')).not.toHaveAttribute('data-listening');
   await expect(page.locator('.dock')).toBeHidden();
   await page.locator('[data-story-play]').click();
@@ -56,7 +55,7 @@ test('a keyboard goes on where the new view begins', async ({ page }) => {
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   await page.locator('.path-list').press('Enter');
   await expect(heading('series-title')).toBeFocused();
-  await page.locator(`.story-card[href="#${first.route}"]`).press('Enter');
+  await page.locator(`.story-card[href$="/${first.route}/"]`).press('Enter');
   await expect(heading('story-title')).toBeFocused();
   await page.locator('[data-story-play]').press('Enter');
   const pause = page.locator('.dock [data-player-play]');
@@ -83,7 +82,7 @@ test('a day scene is dimmed while listening, and only then', async ({ page }) =>
     await page.unrouteAll();
     await page.route('**/assets/*.{svg,webp}', (route) => route.fulfill({ contentType: 'image/svg+xml', body: scene(colour) }));
     await page.goto('about:blank');
-    await page.goto(`/stories/#${first.route}`);
+    await page.goto(`/stories/${first.route}/`);
     await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.complete && node.naturalWidth > 0)).toBe(true);
     await expect.poll(() => page.locator('[data-story-picture]').evaluate((box) => box.hasAttribute('data-day'))).toBe(day);
     expect(await filter()).toBe('none');
@@ -99,7 +98,7 @@ test('nothing lies over the picture under the clock on the path and while listen
   await page.goto(FAMILY_URL);
   await expect(page.locator('body')).toHaveAttribute('data-view', 'path');
   expect(await backing()).toBe(0);
-  await page.goto(`${FAMILY_URL}/#${first.route}`);
+  await page.goto(`${FAMILY_URL}/${first.route}/`);
   await expect(page.locator('body')).toHaveAttribute('data-view', 'story');
   await expect.poll(backing).toBe(0);
   // the text goes under the clock
@@ -113,7 +112,7 @@ test('nothing lies over the picture under the clock on the path and while listen
 });
 
 test('a story without audio has no player', async ({ page }) => {
-  await page.goto(`/stories/#${textOnly.route}`);
+  await page.goto(`/stories/${textOnly.route}/`);
   await expect(page.locator('[data-story-text] p').first()).toBeVisible();
   await expect(page.locator('[data-story-play]')).toBeHidden();
   await expect(page.locator('.dock')).toBeHidden();
@@ -122,9 +121,9 @@ test('a story without audio has no player', async ({ page }) => {
 
 test('the mini player in the library goes back to the story', async ({ page }) => {
   await muted(page);
-  await page.goto(`/stories/${LIST_HASH}`);
+  await page.goto(`/stories/all/`);
   await expect(page.locator('[data-mini]')).toBeHidden();
-  await page.locator(`.story-card[href="#${second.route}"]`).click();
+  await page.locator(`.story-card[href$="/${second.route}/"]`).click();
   await page.locator('[data-story-play]').click();
   await expect(page.locator('body')).toHaveAttribute('data-playing', '');
   await page.locator('.story-bar [data-story-close]').click();
@@ -134,7 +133,8 @@ test('the mini player in the library goes back to the story', async ({ page }) =
   await expect(mini.locator('.mini-title')).toHaveText(second.title);
   await mini.locator('[data-mini-link]').click();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'story');
-  await expect(page).toHaveURL(new RegExp(`#${second.route}$`));
+  await expect(page).toHaveURL(new RegExp(`/${second.route}/(\\?lang=et)?$`));
+  await expect(page).toHaveTitle(`${second.title} - Unejänku`);
   await expect(page.locator('body')).toHaveAttribute('data-listening', '');
 });
 
@@ -145,11 +145,11 @@ test('with the count at two, the next story plays from its start, and the one af
     // A stored place in the next story, which a chained start ignores.
     localStorage.setItem(key, JSON.stringify({ t: 12, d: 36.699, at: Date.now() }));
   }, { sleepKey: SLEEP_KEY, key: positionKey(second.route) });
-  await page.goto(`/stories/#${first.route}`);
+  await page.goto(`/stories/${first.route}/`);
   await page.locator('[data-story-play]').click();
   await expect(page.locator('body')).toHaveAttribute('data-playing', '');
   await seek(page, 1);
-  await expect(page).toHaveURL(new RegExp(`#${second.route}$`), { timeout: 10_000 });
+  await expect(page).toHaveURL(new RegExp(`/${second.route}/(\\?lang=et)?$`), { timeout: 10_000 });
   await expect(page.locator('#story-title')).toHaveText(second.title);
   await expect.poll(async () => (await playing(page)).paused).toBe(false);
   expect((await playing(page)).time).toBeLessThan(5);
@@ -171,7 +171,7 @@ test('the family build switches its language with its own header buttons', async
 });
 
 test('the public build keeps its bunny and name in both languages, names its code link, and says it holds a few of the stories', async ({ page }) => {
-  await page.goto(`/stories/${LIST_HASH}`);
+  await page.goto(`/stories/all/`);
   const title = page.locator('.site-header__title');
   for (const [lang, name, code, note] of [['et', 'Unejänku', 'Kood GitHubis', 'Siin on mõned jutud kogust, ülejäänud jäävad perele. Perele'], ['en', 'Sleepy Bunny', 'Code on GitHub', 'These are a few stories from the collection; the rest stay with the family. For family']] as const) {
     await page.locator(`.site-header [data-lang-option="${lang}"]`).click();

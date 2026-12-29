@@ -3,7 +3,9 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { buildMaking, buildPath, checkArt, checkPathWebp, checkWebp, checkWideWebp, ContentError, parseCatalog, parseCompose, parseMaking, parsePath, parseStory, storiesFor, type BuildName, type Catalog, type CatalogEntry, type Compose, type Making, type PageContent, type Story, type StoryPath } from '../src/content.ts';
+import { buildMaking, buildPath, checkArt, checkPathWebp, checkShareJpeg, checkWebp, checkWideWebp, ContentError, parseCatalog, parseCompose, parseMaking, parsePath, parseStory, storiesFor, type BuildName, type Catalog, type CatalogEntry, type Compose, type Making, type PageContent, type Story, type StoryPath } from '../src/content.ts';
+import { RESERVED } from '../src/addresses.ts';
+import { pagesOf } from './pages.ts';
 import { AUDIO_FILE, AUDIO_PREFIX, shaUnder } from '../src/offline-names.ts';
 
 interface LoadedStory {
@@ -17,6 +19,8 @@ interface LoadedStory {
   readonly picture: Picture | null;
   /** A frame of the story's film, checked; null without one. */
   readonly still: Picture | null;
+  /** What a chat shows beside a link to the story, `share/<route>.jpg`; null without one. */
+  readonly share: Picture | null;
 }
 
 interface Picture {
@@ -47,26 +51,26 @@ function readBytes(path: string): Buffer {
 
 const readText = (path: string) => readBytes(path).toString('utf8');
 
-const PICTURE_TYPES = { svg: 'image/svg+xml', webp: 'image/webp' } as const;
+const PICTURE_TYPES = { svg: 'image/svg+xml', webp: 'image/webp', jpg: 'image/jpeg' } as const;
+const stem = (name: string) => name.slice(0, name.lastIndexOf('.'));
+const extensionOf = (name: string) => name.slice(name.lastIndexOf('.') + 1) as keyof typeof PICTURE_TYPES;
 
 /** A picture the catalog names, checked by its kind; the catalog's check has its extension. */
 function readArt(dir: string, name: string): Picture {
   const body = readBytes(join(dir, 'art', name));
-  const dot = name.lastIndexOf('.');
-  const extension = name.slice(dot + 1) as keyof typeof PICTURE_TYPES;
+  const extension = extensionOf(name);
   if (extension === 'webp') checkWebp(body, `art/${name}`);
   else checkArt(body.toString('utf8'), `art/${name}`);
-  return { body, type: PICTURE_TYPES[extension], file: `assets/${name.slice(0, dot)}-${hashOf(body)}.${extension}` };
+  return { body, type: PICTURE_TYPES[extension], file: `assets/${stem(name)}-${hashOf(body)}.${extension}` };
 }
 
-/** A picture of `folder`, checked, and served as `<prefix><name>-<hash>.webp`. */
-function readWebp(dir: string, folder: string, name: string, prefix: string, check: (bytes: Uint8Array, where: string) => void): Picture {
+/** A picture of `folder`, checked, and served as `<prefix>-<hash>` with its extension. */
+function readPicture(dir: string, folder: string, name: string, prefix: string, check: (bytes: Uint8Array, where: string) => void): Picture {
   const body = readBytes(join(dir, folder, name));
   check(body, `${folder}/${name}`);
-  return { body, type: PICTURE_TYPES.webp, file: `assets/${prefix}-${hashOf(body)}.webp` };
+  const extension = extensionOf(name);
+  return { body, type: PICTURE_TYPES[extension], file: `assets/${prefix}-${hashOf(body)}.${extension}` };
 }
-
-const stem = (name: string) => name.slice(0, name.lastIndexOf('.'));
 
 /** Reads each picture once, however often it is named; `address` gives where it is served. */
 function pictureShelf(base: string, read: (name: string) => Picture): { address: (name: string) => string; all: () => Picture[] } {
@@ -81,11 +85,18 @@ function pictureShelf(base: string, read: (name: string) => Picture): { address:
   };
 }
 
+/** A story's share picture, which only the public build's pages name. */
+function readShare(dir: string, build: BuildName, route: string): Picture | null {
+  const name = `${route}.jpg`;
+  if (build !== 'public' || !existsSync(join(dir, 'share', name))) return null;
+  return readPicture(dir, 'share', name, `share-${route}`, checkShareJpeg);
+}
+
 const readJson = (path: string) => JSON.parse(readText(path)) as unknown;
 
-/** The large pictures of films and their making, which the worker leaves to the network: the
- *  page shows its text without them. */
-export const onlinePictures = ({ stories, makingPictures }: Content): Picture[] => [...stories.flatMap(({ still }) => still ?? []), ...makingPictures];
+/** The large pictures of films and their making, and the share pictures, which the worker leaves
+ *  to the network: the page shows its text without them. */
+export const onlinePictures = ({ stories, makingPictures }: Content): Picture[] => [...stories.flatMap(({ still, share }) => [still, share]), ...makingPictures].filter((picture) => picture !== null);
 
 /** Every file the build writes for its stories, by path under the base, with its type. */
 export const servedFiles = (content: Content) => new Map<string, { type: string; body: string | Uint8Array }>([
@@ -106,7 +117,7 @@ function readCompose(dir: string, build: BuildName): Compose | null {
 
 /** The path with places only for the stories the build holds, and the pictures it uses, each checked. */
 function readPath(dir: string, base: string, routes: ReadonlySet<string>): Pick<Content, 'path' | 'pathPictures'> {
-  const pictures = pictureShelf(base, (name) => readWebp(dir, 'path', name, `path-${stem(name)}`, checkPathWebp));
+  const pictures = pictureShelf(base, (name) => readPicture(dir, 'path', name, `path-${stem(name)}`, checkPathWebp));
   const path = buildPath(parsePath(readJson(join(dir, 'path.json'))), routes, pictures.address);
   return { path, pathPictures: pictures.all() };
 }
@@ -115,7 +126,7 @@ function readPath(dir: string, base: string, routes: ReadonlySet<string>): Pick<
 function readMaking(dir: string, base: string): Pick<Content, 'making' | 'makingPictures'> {
   const file = join(dir, 'making.json');
   if (!existsSync(file)) return { making: null, makingPictures: [] };
-  const pictures = pictureShelf(base, (name) => readWebp(dir, 'making', name, `making-${stem(name)}`, checkWideWebp));
+  const pictures = pictureShelf(base, (name) => readPicture(dir, 'making', name, `making-${stem(name)}`, checkWideWebp));
   const making = buildMaking(parseMaking(readJson(file)), pictures.address);
   return { making, makingPictures: pictures.all() };
 }
@@ -125,11 +136,12 @@ export function loadContent(dir: string, build: BuildName, base: string): Conten
   const compose = readCompose(dir, build);
   const catalog = parseCatalog(readJson(join(dir, 'catalog.json')));
   const stories = storiesFor(build, catalog).map((entry) => {
+    if (RESERVED.has(entry.route)) throw new ContentError(`the route ${entry.route} is an address of the app's own`);
     const story = parseStory(readJson(join(dir, 'stories', `${entry.route}.json`)), entry);
     const json = JSON.stringify(story);
     const picture = entry.art === null ? null : readArt(dir, entry.art);
-    const still = entry.still === null ? null : readWebp(dir, 'stills', entry.still, `still-${entry.route}`, checkWideWebp);
-    return { entry, story, json, file: `assets/${entry.route}-${hashOf(json)}.json`, picture, still };
+    const still = entry.still === null ? null : readPicture(dir, 'stills', entry.still, `still-${entry.route}`, checkWideWebp);
+    return { entry, story, json, file: `assets/${entry.route}-${hashOf(json)}.json`, picture, still, share: readShare(dir, build, entry.route) };
   });
   return { catalog: { stories: stories.map(({ entry }) => entry) }, stories, compose, ...readPath(dir, base, new Set(stories.map(({ entry }) => entry.route))), ...readMaking(dir, base) };
 }
@@ -215,7 +227,13 @@ export function contentPlugin(build: BuildName, base: string, contentDir: string
         const sha = shaUnder(relative, AUDIO_PREFIX);
         if (sha) return serveAudio(dir, sha, request, response);
         const found = servedFiles(load()).get(relative);
-        if (!found) return next();
+        if (!found) {
+          // As khe.ee's server: an address with no page of its own, or a missing file, is not found.
+          const missing = /^assets\//.test(relative) || (/^[a-z0-9-]+\/?$/.test(relative) && !pagesOf(load()).some((page) => page.path === `${relative.replace(/\/$/, '')}/`));
+          if (build === 'family' || !missing) return next();
+          response.statusCode = 404;
+          return response.end();
+        }
         response.setHeader('Content-Type', found.type);
         response.end(found.body);
       });

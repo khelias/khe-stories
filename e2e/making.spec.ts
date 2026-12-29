@@ -11,10 +11,10 @@ const making = (page: Page) => page.locator('[data-making]');
 
 for (const [build, base] of [['public', '/stories/'], ['family', `${FAMILY_URL}/`]] as const) {
   test(`the ${build} build tells how a film is made, from a story's end and the list, and goes back`, async ({ page }) => {
-    await page.goto(`${base}#${filmed.route}`);
+    await page.goto(`${base}${filmed.route}/`);
     await page.locator('[data-ending]').getByRole('link', { name: 'Kuidas jutust saab film' }).click();
     await expect(body(page)).toHaveAttribute('data-view', 'making');
-    await expect(page).toHaveURL(/#kuidas-film$/);
+    await expect(page).toHaveURL(/\/making-of\/(\?lang=et)?$/);
     await expect(page.locator('#making-title')).toBeFocused();
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
     await expect(making(page).locator('h2')).toHaveText(['Kõigepealt on jutt', 'Pilv sai paremaks', 'Millega see on tehtud', 'Vaata filme']);
@@ -23,7 +23,7 @@ for (const [build, base] of [['public', '/stories/'], ['family', `${FAMILY_URL}/
     await making(page).locator('[data-story-close]').click();
     await expect(body(page)).toHaveAttribute('data-view', 'story');
 
-    await page.goto(`${base}#koik-jutud`);
+    await page.goto(`${base}all/`);
     await page.locator('.library').getByRole('link', { name: 'Kuidas jutust saab film' }).click();
     await expect(body(page)).toHaveAttribute('data-view', 'making');
     await making(page).locator('[data-story-close]').click();
@@ -33,7 +33,7 @@ for (const [build, base] of [['public', '/stories/'], ['family', `${FAMILY_URL}/
 
 test('the page changes language with the rest, and plays the films', async ({ page }) => {
   await page.route(/youtube/, (route) => route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><title>player</title>' }));
-  await page.goto(`${FAMILY_URL}/#kuidas-film`);
+  await page.goto(`${FAMILY_URL}/making-of/`);
   await page.locator('[data-lang-option="en"]').click();
   await expect(making(page).locator('h1')).toHaveText('How a story becomes a film');
   await expect(making(page).locator('h2').first()).toHaveText('First comes the story');
@@ -47,7 +47,7 @@ test('offline the page shows its text, without its pictures or the films', async
   await page.goto(`${FAMILY_URL}/`);
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await context.setOffline(true);
-  await page.goto(`${FAMILY_URL}/#kuidas-film`);
+  await page.goto(`${FAMILY_URL}/making-of/`);
   await page.reload();
   await expect(making(page).locator('p').first()).toBeVisible();
   await expect(making(page).locator('.making-films')).toBeHidden();

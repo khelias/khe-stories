@@ -1,6 +1,9 @@
 // What differs between the two builds, decided here alone (docs/decisions/001 point 2).
 import type { BuildName } from './content.ts';
 
+/** Where the public build is served. */
+export const ORIGIN = 'https://khe.ee';
+
 export interface BuildSettings {
   /** The path the build is served under. */
   readonly base: string;
@@ -12,7 +15,7 @@ export interface BuildSettings {
 
 export const BUILDS: Readonly<Record<BuildName, BuildSettings>> = {
   public: { base: '/stories/', site: '', frame: true },
-  family: { base: '/', site: 'https://khe.ee', frame: false },
+  family: { base: '/', site: ORIGIN, frame: false },
 };
 
 /** The app's background, in its theme-color, its manifest and `--paper` in shell.css. */

@@ -77,8 +77,8 @@ test('the list has its own address, and closing a story goes back to where it wa
   await page.goto(`${FAMILY_URL}/`);
   await page.locator('.path-list').click();
   await expect(view(page)).toHaveAttribute('data-view', 'library');
-  await expect(page).toHaveURL(/#koik-jutud$/);
-  await page.locator(`.cards .story-card[href="#${second.route}"]`).click();
+  await expect(page).toHaveURL(/\/all\/(\?lang=et)?$/);
+  await page.locator(`.cards .story-card[href$="/${second.route}/"]`).click();
   await expect(view(page)).toHaveAttribute('data-view', 'story');
   await page.locator('.story-bar [data-story-close]').click();
   await expect(view(page)).toHaveAttribute('data-view', 'library');
@@ -92,7 +92,7 @@ test('the list has its own address, and closing a story goes back to where it wa
 });
 
 test('a story opened by its own address closes to the path, at its place', async ({ page }) => {
-  await page.goto(`${FAMILY_URL}/#${first.route}`);
+  await page.goto(`${FAMILY_URL}/${first.route}/`);
   await expect(view(page)).toHaveAttribute('data-view', 'story');
   await page.locator('.story-bar [data-story-close]').click();
   await expect(view(page)).toHaveAttribute('data-view', 'path');
@@ -132,11 +132,11 @@ test('a new story played by the sleep counter is new no longer, and closes to it
   await muted(page);
   await knowsAllBut(page, second.route);
   await page.addInitScript((key) => { localStorage.setItem(key, JSON.stringify({ count: 2, dim: false })); }, SLEEP_KEY);
-  await page.goto(`${FAMILY_URL}/#${first.route}`);
+  await page.goto(`${FAMILY_URL}/${first.route}/`);
   await page.locator('[data-story-play]').click();
   await expect(view(page)).toHaveAttribute('data-playing', '');
   await seek(page, 1);
-  await expect(page).toHaveURL(new RegExp(`#${second.route}$`), { timeout: 10_000 });
+  await expect(page).toHaveURL(new RegExp(`/${second.route}/(\\?lang=et)?$`), { timeout: 10_000 });
   await page.locator('.story-bar [data-story-close]').click();
   await expect(title(page)).toHaveText(second.title);
   await expect(page.locator('.path-curtain')).toHaveClass(/is-open/);
@@ -150,11 +150,11 @@ test('of two new stories the newest reading waits, and the sleep counter goes on
   await expect(title(page)).toHaveText('Uus jutt');
   await page.locator('.path-walk').press('Home');
   await expect(title(page)).toHaveText(first.title);
-  await page.goto(`${FAMILY_URL}/#${second.route}`);
+  await page.goto(`${FAMILY_URL}/${second.route}/`);
   await page.locator('[data-story-play]').click();
   await expect(view(page)).toHaveAttribute('data-playing', '');
   await seek(page, 1);
-  await expect(page).toHaveURL(new RegExp(`#${first.route}$`), { timeout: 10_000 });
+  await expect(page).toHaveURL(new RegExp(`/${first.route}/(\\?lang=et)?$`), { timeout: 10_000 });
 });
 
 test('a browser that stores nothing opens on the path without a curtain', async ({ page }) => {
@@ -178,11 +178,11 @@ test('the empty stage at the end leads to making up a story, and the first visit
 test('with the count at two, the newest reading goes on with the path\'s first story', async ({ page }) => {
   await muted(page);
   await page.addInitScript((key) => { localStorage.setItem(key, JSON.stringify({ count: 2, dim: false })); }, SLEEP_KEY);
-  await page.goto(`${FAMILY_URL}/#${second.route}`);
+  await page.goto(`${FAMILY_URL}/${second.route}/`);
   await page.locator('[data-story-play]').click();
   await expect(view(page)).toHaveAttribute('data-playing', '');
   await seek(page, 1);
-  await expect(page).toHaveURL(new RegExp(`#${first.route}$`), { timeout: 10_000 });
+  await expect(page).toHaveURL(new RegExp(`/${first.route}/(\\?lang=et)?$`), { timeout: 10_000 });
 });
 
 test('the path draws offline', async ({ page, context }) => {
@@ -191,7 +191,7 @@ test('the path draws offline', async ({ page, context }) => {
   await context.setOffline(true);
   await page.reload();
   await expect(title(page)).toHaveText(newest.title);
-  const missing = await page.evaluate(() => Promise.all([...document.querySelectorAll<HTMLImageElement>('.path img:not([loading="lazy"])')].map((image) => image.decode().then(() => 0, () => 1))));
+  const missing = await page.evaluate(() => Promise.all([...document.querySelectorAll<HTMLImageElement>('.path img[src]:not([loading="lazy"])')].map((image) => image.decode().then(() => 0, () => 1))));
   expect(missing.reduce<number>((sum, each) => sum + each, 0)).toBe(0);
 });
 
@@ -214,8 +214,8 @@ test('the public path goes back to the story left unfinished, in the language it
   await expect(title(page)).toHaveText(second.title);
   await expect(page.locator('.path-action')).toContainText('Continue listening');
   await page.locator('.path-list').click();
-  await expect(page).toHaveURL(/\?lang=en#koik-jutud$/);
-  await page.locator(`.cards .story-card[href="#${first.route}"]`).click();
+  await expect(page).toHaveURL(/\/all\/\?lang=en$/);
+  await page.locator(`.cards .story-card[href$="/${first.route}/"]`).click();
   await expect(view(page)).toHaveAttribute('data-view', 'story');
   await page.locator('.story-bar [data-story-close]').click();
   await page.locator('.library .library-back').click();

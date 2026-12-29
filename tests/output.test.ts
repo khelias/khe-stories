@@ -143,14 +143,55 @@ describe('adding the stories', () => {
     }
   });
 
-  it('gives the worker every file of the build but its own, the catalog, robots.txt and the making-of pictures', () => {
+  it('gives the worker every file of the build but its own, the pages, what crawlers read and the pictures left to the network', () => {
     for (const out of Object.values(outputs)) {
       const { precache, audio } = shellOf(out);
       const written = files(out).map((file) => relative(out, file).replaceAll('\\', '/'));
       expect(written.filter((file) => file.startsWith('assets/making-'))).toHaveLength(3);
-      expect([...precache].sort()).toEqual(['', ...written.filter((file) => !['index.html', 'sw.js', 'catalog.json', 'robots.txt'].includes(file) && !file.startsWith('assets/making-'))].sort());
+      expect([...precache].sort()).toEqual(['', ...written.filter((file) => !['sw.js', 'catalog.json', 'robots.txt', 'sitemap.xml'].includes(file) && !file.endsWith('index.html') && !/^assets\/(making|share)-/.test(file))].sort());
       expect(audio.length).toBeGreaterThan(0);
     }
+  });
+
+  it('writes a page file for each address, with what it says escaped', () => {
+    const dir = content();
+    const title = 'Siil "Okas" & <b>uni</b>';
+    const catalog = JSON.parse(readFileSync(join(dir, 'catalog.json'), 'utf8')) as { stories: { route: string; title: string }[] };
+    const [siil] = catalog.stories;
+    if (!siil) throw new Error('the demo has no story');
+    siil.title = title;
+    writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
+    const file = join(dir, 'stories', `${siil.route}.json`);
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')) as object, title }));
+    const paths = ['all/', 'making-of/', ...catalog.stories.map(({ route }) => `${route}/`)];
+    const pages = (out: string) => files(out).filter((path) => path.endsWith('index.html')).map((path) => relative(out, path).replaceAll('\\', '/').replace('index.html', '')).sort();
+    const shown = 'Siil &quot;Okas&quot; &amp; &lt;b&gt;uni&lt;/b&gt;';
+
+    const out = buildInto('public', dir);
+    expect(pages(out)).toEqual(['', ...paths].sort());
+    expect([...shellOf(out).pages].sort()).toEqual([...paths].sort());
+    const page = readFileSync(join(out, siil.route, 'index.html'), 'utf8');
+    expect(page).toContain(`<title>${shown} - Unejänku</title>`);
+    expect(page).toContain(`<meta name="twitter:title" content="${shown}">`);
+    expect(page).toContain(`<meta property="og:url" content="https://khe.ee/stories/${siil.route}/">`);
+    expect(page).toContain(`<link rel="alternate" hreflang="en" href="https://khe.ee/stories/${siil.route}/?lang=en">`);
+    expect(page).not.toContain('<b>uni');
+    expect(readFileSync(join(out, 'sitemap.xml'), 'utf8').match(/<loc>/g)).toHaveLength(paths.length);
+
+    writeFileSync(join(dir, 'compose.json'), JSON.stringify(COMPOSE));
+    const family = buildInto('family', dir);
+    expect(pages(family)).toEqual(['', 'new/', ...paths].sort());
+    expect(readFileSync(join(family, siil.route, 'index.html'), 'utf8')).not.toMatch(/og:|canonical/);
+    expect(existsSync(join(family, 'sitemap.xml'))).toBe(false);
+    expect(files(family).join()).not.toContain('share-');
+  });
+
+  it('refuses a story whose route is an address of the app\'s own', () => {
+    const dir = content();
+    const at = join(dir, 'catalog.json');
+    writeFileSync(at, readFileSync(at, 'utf8').replace('"siil-otsis-und",', '"all",'));
+    cpSync(join(dir, 'stories', 'siil-otsis-und.json'), join(dir, 'stories', 'all.json'));
+    expect(() => buildInto('public', dir)).toThrow(/address of the app/);
   });
 
   it('ships a film\'s still for the network alone, and no making-of page without its file', () => {

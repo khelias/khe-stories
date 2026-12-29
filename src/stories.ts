@@ -3,17 +3,20 @@
 // read below it, and the whole text one tap away with its paragraph lit. The stories come from the
 // page's content block (docs/content.md); paragraph starts are seconds into the
 // audio. The sleep counter (sleep.ts) chains the next story when one ends.
+import { placeAt, placeOfHash, pathOf, storyPath, viewPath, type Place, type View } from './addresses.ts';
 import { createActions, isPlainClick, seenMark, WATCH_ICON, type Labels } from './actions.ts';
+import { ORIGIN } from './builds.ts';
 import { drawTile, markDay, pictureImage, renderArt } from './art.ts';
 import { fill as fillTemplate, type CopyKey, type Locale } from './copy.ts';
 import { byTold, type BuiltStory, type Making, type Paragraph, type Story, type StoryPath } from './content.ts';
 import { make } from './dom.ts';
 import { timedLines, type Line } from './lines.ts';
 import { litPath, moonPhase } from './moon.ts';
+import type { ComposeView } from './compose.ts';
 import { startEnding } from './ending.ts';
 import { startFilm } from './film.ts';
 import { startMaking } from './making.ts';
-import { audioUrl, LIST_HASH, MAKING_HASH, savedUrl } from './offline-names.ts';
+import { audioUrl, savedUrl } from './offline-names.ts';
 import type { OfflineStore } from './offline.ts';
 import { startPath } from './path.ts';
 import { localPositions, nearEnd, positionFor, savePosition, SAVE_EVERY_MS } from './resume.ts';
@@ -59,10 +62,10 @@ function span(className: string, html = ''): HTMLSpanElement {
 }
 
 /** A story's cover in the library. */
-function renderCard(entry: BuiltStory, text: (key: CopyKey) => string): Card {
+function renderCard(entry: BuiltStory, base: string, text: (key: CopyKey) => string): Card {
   const card = document.createElement('a');
   card.className = 'story-card';
-  card.href = `#${entry.route}`;
+  card.href = base + storyPath(entry.route);
   const seen = make('span', 'story-card-seen');
   const art = make('span', 'story-card-art', renderArt(entry.picture));
   if (entry.film !== null) {
@@ -97,8 +100,8 @@ function renderCard(entry: BuiltStory, text: (key: CopyKey) => string): Card {
   return { card, label, showSeen: seenMark(seen, text, 'visually-hidden'), saved, author };
 }
 
-async function loadText(entry: BuiltStory): Promise<Story> {
-  const response = await fetch(entry.data);
+async function loadText(entry: BuiltStory, priority: RequestPriority): Promise<Story> {
+  const response = await fetch(entry.data, { priority });
   if (!response.ok) throw new Error(`${entry.data}: ${String(response.status)}`);
   return (await response.json()) as Story;
 }
@@ -108,11 +111,11 @@ export interface StoriesOptions {
   readonly stories: readonly BuiltStory[];
   readonly text: (key: CopyKey) => string;
   readonly offline: OfflineStore;
-  /** The compose view's hash in the family build, which also keeps the shelf showing; else null. */
-  readonly composeHash: string | null;
-  /** Another view took the compose view's place. */
-  readonly onComposeLeft: () => void;
-  /** The path the app opens on; the library is at LIST_HASH. */
+  /** The compose view in the family build, which also keeps the shelf showing; else null. */
+  readonly compose: Pick<ComposeView, 'opened' | 'left'> | null;
+  /** When what is out of sight may load. */
+  readonly quiet: Promise<void>;
+  /** The path the app opens on; the library has an address of its own. */
   readonly path: StoryPath;
   /** The page on how a film is made, or null in a build whose content has none. */
   readonly making: Making | null;
@@ -124,9 +127,7 @@ export interface Stories {
   readonly showLabels: () => void;
 }
 
-type View = 'story' | 'compose' | 'library' | 'making' | 'path';
-
-export function startStories({ base, stories: entries, text, offline, composeHash, onComposeLeft, path, making, locale }: StoriesOptions): Stories {
+export function startStories({ base, stories: entries, text, offline, compose, quiet, path, making, locale }: StoriesOptions): Stories {
   const body = document.body;
   const audio = need<HTMLAudioElement>('[data-story-audio]');
   const seek = need<HTMLInputElement>('[data-player-seek]');
@@ -170,7 +171,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     // A story whose film was seen is new no longer.
     onOpen: ({ route }) => { pathView.opened(route); },
     onSeen: ({ route }) => { markSeen(route, 'film'); showLabels(); },
-    beforeOpen: () => { audio.pause(); }, onNetwork: () => { handOnFocus(viewAt(window.location.hash)); },
+    beforeOpen: () => { audio.pause(); }, onNetwork: () => { handOnFocus(here().view); },
   });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const sleep = startSleep();
@@ -182,12 +183,21 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   // Library order: the family's stories, then the children's shelf, as the page shows them.
   const ordered = [...entries.filter((entry) => entry.author === null), ...entries.filter((entry) => entry.author !== null)];
   const told = byTold(ordered);
-  const items: Item[] = ordered.map((entry) => ({ ...renderCard(entry, text), entry, text: null }));
-  // Every text up front: a few KB each, and ready when a card is tapped.
-  const textOf = (item: Item) => (item.text ??= loadText(item.entry));
-  items.forEach((item) => { void textOf(item).catch(() => {}); });
+  const items: Item[] = ordered.map((entry) => ({ ...renderCard(entry, base, text), entry, text: null }));
+  // Every text ahead of a tap, a few KB each, but not ahead of what was asked for.
+  const textOf = (item: Item, priority: RequestPriority = 'auto') => (item.text ??= loadText(item.entry, priority));
+  void quiet.then(() => { items.forEach((item) => { void textOf(item, 'low').catch(() => {}); }); });
   const itemOf = (route: string) => items.find((item) => item.entry.route === route);
-  const itemAt = (hash: string) => itemOf(hash.slice(1));
+  const has = ({ view, route }: Place) => (view === 'story' ? itemOf(route) !== undefined : view === 'compose' ? compose !== null : view === 'making' ? making !== null : true);
+  /** The place a link leads to, or null where it leaves the app. */
+  function placeOfUrl({ origin, pathname }: URL | Location): Place | null {
+    if (origin !== window.location.origin || !pathname.startsWith(base)) return null;
+    const place = placeAt(pathname.slice(base.length));
+    return place && has(place) ? place : null;
+  }
+  const here = (): Place => placeOfUrl(window.location) ?? { view: 'path', route: null };
+  const addressOf = (place: Place) => base + pathOf(place) + window.location.search;
+  const addressOfStory = (route: string) => addressOf({ view: 'story', route });
 
   let open: Item | null = null;
   let duration = 0;
@@ -230,7 +240,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   pathRoot.className = 'path';
   need('.stories-app').append(pathRoot);
   const pathView = startPath(pathRoot, {
-    path, stories: told, text, composeHash, listHash: LIST_HASH,
+    path, stories: told, text, base, quiet, compose: compose !== null,
     unfinished: () => {
       const left = items.flatMap((item) => { const position = resumeAt(item); return position ? [{ route: item.entry.route, at: position.at }] : []; });
       return left.sort((a, b) => b.at - a.at)[0] ?? null;
@@ -245,7 +255,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     if (!item) return;
     openStory(item);
     if (inPlace) {
-      window.history.replaceState(window.history.state, '', `#${route}`);
+      window.history.replaceState(window.history.state, '', addressOfStory(route));
       showView();
     }
     if (item.entry.audio) play();
@@ -256,16 +266,18 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     if (entry) film.open(entry);
   }
   const ending = startEnding(need('[data-ending]'), {
-    text, labels, watch, making: making !== null,
+    base, text, labels, watch, making: making !== null,
     start: (route) => { start(route, true); },
   });
   const showMaking = making && startMaking(need('[data-making]'), { making, films: [...told].reverse().filter((entry) => entry.film !== null), text, locale, watch });
-  need<HTMLElement>('[data-making-link]').hidden = !making;
+  const makingLink = need<HTMLAnchorElement>('[data-making-link]');
+  makingLink.hidden = !making;
+  makingLink.href = base + viewPath('making');
   // What plays after what: the older stories not on the path as they were told, then its places.
   const chain = [...told.map(({ route }) => route).filter((route) => !pathView.routes.includes(route)), ...pathView.routes].flatMap((route) => itemOf(route) ?? []);
 
   for (const { entry, card } of items) (entry.author === null ? list : shelfList).append(card);
-  shelf.hidden = !shelfList.childElementCount && composeHash === null;
+  shelf.hidden = !shelfList.childElementCount && compose === null;
 
   function showCard(item: Item): void {
     const { entry } = item;
@@ -414,12 +426,17 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     return [...chain.slice(at + 1), ...round].find(({ entry }) => entry.audio !== null && !(byItself && entry.alone)) ?? null;
   }
 
-  /** The reading is over and none follows: the listening view gives way to the story's end. */
-  function showEnding(): void {
-    if (!body.hasAttribute('data-listening')) return;
+  /** Leaves the listening view for the story's page; false where that was not on the screen. */
+  function stopListening(): boolean {
+    if (!body.hasAttribute('data-listening')) return false;
     showWholeText(false);
     body.removeAttribute('data-listening');
-    if (!inStory()) return;
+    return inStory();
+  }
+
+  /** The reading is over and none follows: the listening view gives way to the story's end. */
+  function showEnding(): void {
+    if (!stopListening()) return;
     ending.bring();
     handOnFocus('story', '#ending-title');
   }
@@ -464,6 +481,8 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     // It never played, so no button may say it does.
     body.removeAttribute('data-started');
     body.removeAttribute('data-playing');
+    // Nothing to listen to: the page says so and has the text.
+    if (stopListening()) handOnFocus('story');
     showLabels();
     showMini();
   });
@@ -477,7 +496,8 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   function goTo(next: Item, byHand: boolean): void {
     openStory(next, true);
     if (byHand) sleep.restart();
-    if (inStory()) window.history.replaceState(window.history.state, '', `#${next.entry.route}`);
+    if (inStory()) window.history.replaceState(window.history.state, '', addressOfStory(next.entry.route));
+    showTitle();
     pathView.opened(next.entry.route);
     play();
   }
@@ -617,7 +637,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     film.show(entry);
     ending.offer(nextStory()?.entry ?? null);
     higgsCredit.hidden = entry.voice !== 'higgs';
-    miniLink.href = `#${entry.route}`;
+    miniLink.href = base + storyPath(entry.route);
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: entry.title,
@@ -655,35 +675,46 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     }
   }
 
-  // One view at a time: the path at the bare address, the library at its own, the compose view, or the story whose hash the address holds.
-  // Without a story's hash the open story (or the first) is loaded in the player.
+  // One view at a time: what stands at the address (addresses.ts).
+  // Where that is no story, the open one stays in the player, and none is loaded for the front.
   // Each entry the app adds to the history remembers the query of the one behind it. Closing
   // goes back through history only while that is unchanged: a language switch in between
   // rewrites ?lang in place, and the entry behind holds the old language.
   const behind = () => (window.history.state as { behind?: string } | null)?.behind ?? null;
   const stamp = (query: string | null) => { window.history.replaceState({ behind: query }, ''); };
-  function viewAt(hash: string): View {
-    if (itemAt(hash)) return 'story';
-    if (composeHash !== null && hash === composeHash) return 'compose';
-    if (making && hash === MAKING_HASH) return 'making';
-    return hash === LIST_HASH ? 'library' : 'path';
+  /** A link from before the addresses keeps its place in the history. */
+  function readOldHash(): void {
+    const place = placeOfHash(window.location.hash);
+    if (place && has(place)) window.history.replaceState(window.history.state, '', addressOf(place));
+  }
+  /** Says in the head what is shown: the title for the history and a bookmark, the address for what
+   *  a phone shares. */
+  function showTitle(): void {
+    const { view, route } = here();
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (canonical) canonical.href = ORIGIN + base + pathOf(here());
+    const name = view === 'story' ? itemOf(route)?.entry.title : view === 'path' ? null : text(({ library: 'pathList', making: 'making', compose: 'composeTitle' } as const)[view]);
+    document.title = name ? `${name} - ${text('title')}` : text('title');
   }
   let shownView: string | null = null;
   function showView(): void {
     if (window.history.state === null) stamp(window.location.search);
-    const item = itemAt(window.location.hash);
-    const target = item ?? open ?? items[0];
-    if (target) openStory(target);
-    const view = viewAt(window.location.hash);
+    readOldHash();
+    const place = here();
+    const { view, route } = place;
+    const item = route === null ? undefined : itemOf(route);
+    if (item) openStory(item);
+    showTitle();
     // Going back leaves the film too.
     film.close();
     // Another story is another page, read from its top.
-    const page = item?.entry.route ?? view;
+    const page = pathOf(place);
     if (shownView !== page) {
+      if (view === 'compose') compose?.opened();
+      else compose?.left();
       shownView = page;
       body.setAttribute('data-view', view);
       if (view === 'making') showMaking?.();
-      if (view !== 'compose') onComposeLeft();
       window.scrollTo(0, 0);
       if (view === 'path') pathView.show();
       else pathView.hide();
@@ -698,26 +729,31 @@ export function startStories({ base, stories: entries, text, offline, composeHas
       if (isPlainClick(event)) openStory(item);
     });
   });
-  document.querySelectorAll('[data-story-close]').forEach((link) => {
+  document.querySelectorAll<HTMLAnchorElement>('[data-story-close]').forEach((link) => {
+    link.href = base;
     link.addEventListener('click', (event) => {
+      if (!isPlainClick(event)) return;
       event.preventDefault();
       if (behind() === window.location.search) {
         window.history.back();
       } else {
-        window.history.replaceState({ behind: null }, '', `${window.location.pathname}${window.location.search}`);
+        window.history.replaceState({ behind: null }, '', addressOf({ view: 'path', route: null }));
         showView();
       }
     });
   });
-  // The name in the header leads to the front without a reload, so a reading plays on.
-  document.querySelectorAll<HTMLAnchorElement>('a.site-header__title, .app-brand').forEach((link) => {
-    link.addEventListener('click', (event) => {
-      if (!isPlainClick(event)) return;
-      event.preventDefault();
-      if (viewAt(window.location.hash) === 'path') return;
-      window.history.pushState({ behind: window.location.search }, '', `${window.location.pathname}${window.location.search}`);
-      showView();
-    });
+  // A link within the app changes the view without a load, so a reading plays on; the header's
+  // name is one. One in the rooms menu loads, which closes the menu.
+  document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || !isPlainClick(event) || !(event.target instanceof Element)) return;
+    const link = event.target.closest<HTMLAnchorElement>('a[href]');
+    if (!link || link.target || link.closest('[popover]')) return;
+    const place = placeOfUrl(new URL(link.href));
+    if (!place) return;
+    event.preventDefault();
+    if (pathOf(place) === pathOf(here())) return;
+    window.history.pushState({ behind: window.location.search }, '', addressOf(place));
+    showView();
   });
   need<SVGPathElement>('[data-story-moon]').setAttribute('d', litPath(moonPhase(Date.now()), 50, 46));
 
@@ -730,6 +766,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   return {
     showLabels() {
       showLabels();
+      showTitle();
       if (body.getAttribute('data-view') === 'making') showMaking?.();
     },
   };

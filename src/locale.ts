@@ -14,8 +14,8 @@ function each(selector: string, apply: (node: Element, key: CopyKey) => void, at
 
 /**
  * Shows the page in the language from `?lang`, then the stored choice, then Estonian, and
- * switches it from the header's buttons: every `data-i18n*` node, the head's title and
- * descriptions, the header's rooms menu and the `data-link` hrefs from `links`.
+ * switches it from the header's buttons: every `data-i18n*` node, the header's rooms
+ * menu and the `data-link` hrefs from `links`. The head is the page's (stories.ts).
  */
 export function startLocale(links: Readonly<Record<string, (locale: Locale) => string>>, onChange: (locale: Locale) => void): void {
   // iOS Safari applies :active only once the page listens for touchstart.
@@ -27,14 +27,6 @@ export function startLocale(links: Readonly<Record<string, (locale: Locale) => s
       setRoomsLocale(document, locale);
     }
     document.documentElement.lang = locale;
-    document.title = copy.title;
-    for (const selector of ['meta[name="description"]', 'meta[property="og:description"]', 'meta[name="twitter:description"]']) {
-      document.querySelector(selector)?.setAttribute('content', copy.description);
-    }
-    for (const selector of ['meta[property="og:title"]', 'meta[name="twitter:title"]']) {
-      document.querySelector(selector)?.setAttribute('content', copy.title);
-    }
-
     each('[data-i18n]', (node, key) => { node.textContent = copy[key]; }, 'data-i18n');
     each('[data-i18n-html]', (node, key) => { node.innerHTML = copy[key]; }, 'data-i18n-html');
     each('[data-i18n-aria]', (node, key) => { node.setAttribute('aria-label', copy[key]); }, 'data-i18n-aria');

@@ -26,7 +26,7 @@ worker deciding by URL). The content contract is
 - `src/path.ts` - the path the app opens on, drawn from the content's
   `path.json` ([ADR-003](docs/decisions/003-the-app-opens-on-a-path.md)):
   the places, the walker, the curtain over a story new to the phone
-  (`unejanku:v1:known`). The library is at `#koik-jutud`.
+  (`unejanku:v1:known`). The library is at `all/`.
   `src/moon.ts` is tonight's moon, there and at a story's end.
 - `src/lines.ts` - the sentence the listening view shows, placed by its share of
   its paragraph's letters (within 1.5 s of Whisper's times on two readings).
@@ -46,17 +46,21 @@ worker deciding by URL). The content contract is
   the same one again.
 - `src/seen.ts` - which stories were watched or heard to their end,
   `unejanku:v1:seen`. A new key joins khe-sites' privacy page.
+- `src/addresses.ts` - each place's address and what the old hashes meant
+  ([ADR-004](docs/decisions/004-each-place-has-an-address-of-its-own.md));
+  `build/pages.ts` writes the page files, `src/quiet.ts` says when what is out
+  of sight may load.
 - `src/actions.ts` - "Vaata filmi" and "Kuula" side by side, on the path, a
   story's page and at its end.
 - `src/ending.ts` - what stands under a story's text: the next story, the
   making-of page, the list. `stories.ts` `ended` brings it on the screen.
-- `src/making.ts` - the page on how a film is made, `#kuidas-film`, from the
+- `src/making.ts` - the page on how a film is made, from the
   content's `making.json`.
 - `src/dom.ts` - `make`, an element with its class and children.
 - `src/art.ts` - a story's picture as an `<img>`; `src/art/night.svg` is the
   fallback scene for a story without one. It also measures how light a picture
   is: the listening view dims a day scene (`data-day`).
-- `src/compose.ts` - the compose view, `#uus-jutt`, in the family build only
+- `src/compose.ts` - the compose view, in the family build only
   when its content has `compose.json`: pairing the phone, a child's request,
   the recording of her idea, her recent requests and the notification
   permission. It talks to `server/` under `/api/`.

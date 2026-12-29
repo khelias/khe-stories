@@ -2,8 +2,9 @@
 // a place beside a path, the walker goes where the finger scrolls, and a story new to this
 // phone waits on the stage at the end. One view over the same stories as the list: what it
 // shows comes from the catalog, and `path.json` holds only its pictures (docs/content.md).
+import { storyPath, viewPath } from './addresses.ts';
 import { createActions, isPlainClick, seenMark, type Labels } from './actions.ts';
-import { pictureImage, pictureUrl } from './art.ts';
+import { pictureUrl } from './art.ts';
 import type { BuiltStory, PathArea, PathPlace, StoryPath } from './content.ts';
 import type { CopyKey } from './copy.ts';
 import { make } from './dom.ts';
@@ -55,9 +56,11 @@ export interface PathOptions {
   /** In the order they were told (`byTold`). */
   readonly stories: readonly BuiltStory[];
   readonly text: (key: CopyKey) => string;
-  /** Where the empty stage leads, or null without the compose view. */
-  readonly composeHash: string | null;
-  readonly listHash: string;
+  /** Whether the empty stage at the end leads to the compose view. */
+  readonly compose: boolean;
+  readonly base: string;
+  /** When what is out of sight may load. */
+  readonly quiet: Promise<void>;
   /** The story last left unfinished, and when, in milliseconds. */
   readonly unfinished: () => { readonly route: string; readonly at: number } | null;
   /** The words of the button that reads a story: its action, and how long. */
@@ -79,7 +82,7 @@ export interface PathView {
 }
 
 export function startPath(root: HTMLElement, options: PathOptions): PathView {
-  const { path, text, composeHash, listHash } = options;
+  const { path, text, base } = options;
   const { walker } = path;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
   const waiting = newStory(options.stories);
@@ -88,17 +91,21 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
   // Lengths are shares of the view's height; the picture of a place is wider than its step.
   const pictureWidth = path.step + path.overlap;
   const areaStyle = ({ left, top, width, height }: PathArea) => `left:${String((left / pictureWidth) * 100)}%;top:${String(top * 100)}%;width:${String((width / pictureWidth) * 100)}%;height:${String(height * 100)}%`;
-  function placeElement(place: PathPlace, ...children: HTMLElement[]): HTMLElement {
-    const image = make('img', 'path-picture');
-    image.src = place.picture;
+  /** A picture that waits for `load`. */
+  function laterImage(src: string, className = ''): HTMLImageElement {
+    const image = make('img', className);
+    image.dataset.src = src;
     image.alt = '';
     image.decoding = 'async';
-    const element = make('div', 'path-place', image, ...children);
+    return image;
+  }
+  function placeElement(place: PathPlace, ...children: HTMLElement[]): HTMLElement {
+    const element = make('div', 'path-place', laterImage(place.picture, 'path-picture'), ...children);
     element.style.width = `calc(var(--h) * ${String(pictureWidth)})`;
     return element;
   }
   function hung(story: BuiltStory, area: PathArea, className: string): HTMLElement {
-    const frame = make('div', className, pictureImage(story.picture));
+    const frame = make('div', className, laterImage(pictureUrl(story.picture)));
     frame.style.cssText = areaStyle(area);
     return frame;
   }
@@ -108,21 +115,15 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
   }
 
   const stops: Stop[] = options.stories.filter((story) => story !== waiting).slice(waiting ? 1 - PATH_STORIES : -PATH_STORIES).map(stopFor);
-  const curtain = make('div', 'path-curtain', ...['left', 'right'].map((side) => {
-    const half = make('img', `path-curtain-${side}`);
-    half.src = path.curtain;
-    half.alt = '';
-    return half;
-  }));
+  const curtain = make('div', 'path-curtain', ...['left', 'right'].map((side) => laterImage(path.curtain, `path-curtain-${side}`)));
   curtain.style.cssText = areaStyle(path.theatre.stage);
   if (waiting) stops.push({ place: path.theatre, story: waiting, element: placeElement(path.theatre, hung(waiting, path.theatre.stage, 'path-stage'), curtain) });
-  else if (composeHash !== null) stops.push({ place: path.theatre, story: null, element: placeElement(path.theatre) });
+  else if (options.compose) stops.push({ place: path.theatre, story: null, element: placeElement(path.theatre) });
   const woods = [-3, -2, -1, 0, 1, 2].map((n) => ({ index: n < 0 ? n : stops.length + n, element: placeElement(path.wood) }));
 
   const stars = make('canvas', 'path-stars');
   const strips = path.strips.map((strip) => {
     const element = make('div', 'path-strip');
-    element.style.backgroundImage = `url("${strip.picture}")`;
     return { ...strip, element };
   });
   const moon = make('canvas', 'path-moon');
@@ -153,7 +154,7 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
   const showSeen = seenMark(seen, text);
   const language = make('p', 'path-language');
   const list = make('a', 'path-list');
-  list.href = listHash;
+  list.href = base + viewPath('library');
   list.dataset.i18n = 'pathList';
   const place = make('div', 'path-here', title, seen, actions.box, language);
   const sheet = make('div', 'path-sheet', place, list);
@@ -206,6 +207,28 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     return a + ((ground[from + 1] ?? a) - a) * (along - from);
   }
 
+  /** A place's pictures are fetched as it comes near. */
+  const unloaded = new Set([...stops, ...woods].map(({ element }) => element));
+  function load(element: HTMLElement, priority: RequestPriority = 'auto'): void {
+    if (!unloaded.delete(element)) return;
+    element.querySelectorAll<HTMLImageElement>('img[data-src]').forEach((image) => {
+      image.fetchPriority = priority;
+      image.src = image.dataset.src ?? '';
+    });
+  }
+  // The rest once the path has been seen and nothing else waits, or a long walk would pass places
+  // without their pictures.
+  // Where a worker answers they cost no network, and are taken before a newer worker drops them.
+  let isQuiet = false;
+  function loadRest(): void {
+    const kept = Boolean(navigator.serviceWorker?.controller);
+    if (!isQuiet || !(shown || kept)) return;
+    unloaded.forEach((element) => { load(element, 'low'); });
+    if (!shown) strips.forEach(({ picture }) => { new Image().src = picture; });
+    if (!moonImage.src) moonImage.src = path.moon.picture;
+  }
+  void options.quiet.then(() => { isQuiet = true; loadRest(); });
+
   function draw(): void {
     const now = performance.now();
     const x = walk.scrollLeft;
@@ -218,7 +241,9 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
       const middle = index * step - x;
       const visible = Math.abs(middle) < reach;
       element.classList.toggle('is-away', !visible);
-      if (visible) move(element, width / 2 + middle - (pictureWidth * height) / 2);
+      if (!visible) return;
+      load(element);
+      move(element, width / 2 + middle - (pictureWidth * height) / 2);
     };
     stops.forEach(({ element }, index) => { put(element, index); });
     woods.forEach(({ element, index }) => { put(element, index); });
@@ -300,7 +325,7 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     action.classList.toggle('is-new', closed);
     if (story && !closed) actions.show(story, options.labels(story.route));
     else actions.showOne(text(closed ? 'pathOpen' : 'composeLink'));
-    action.href = story ? `#${story.route}` : (composeHash ?? listHash);
+    action.href = base + (story ? storyPath(story.route) : viewPath(options.compose ? 'compose' : 'library'));
     action.setAttribute('role', closed ? 'button' : 'link');
     // Empty in Estonian: the English page says before Play that the story is not in English.
     language.textContent = story?.audio && !closed ? text('pathLanguage') : '';
@@ -450,7 +475,6 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     g.drawImage(moonImage, 0, 0, side, side);
   }
   moonImage.addEventListener('load', drawMoon);
-  moonImage.src = path.moon.picture;
 
   function drawStars(): void {
     const g = stars.getContext('2d');
@@ -493,7 +517,8 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
       walk.scrollLeft = stood * step;
     }
     walkerX = walk.scrollLeft / step;
-    if (shown) {
+    // Before the first look the walk is at its start, whose pictures nobody asked for.
+    if (shown && settled) {
       cancelAnimationFrame(frame);
       draw();
     }
@@ -533,12 +558,15 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     show() {
       if (!stops.length) return;
       shown = true;
+      if (!moonImage.src) moonImage.src = path.moon.picture;
+      for (const { element, picture } of strips) element.style.backgroundImage = `url("${picture}")`;
       measure();
       if (!settled) arrive();
       else walk.scrollLeft = here * step;
       cancelAnimationFrame(frame);
       draw();
       settled = true;
+      loadRest();
       showHere(false);
       clearInterval(blinking);
       blinking = setInterval(blink, BLINK_EVERY_MS);
