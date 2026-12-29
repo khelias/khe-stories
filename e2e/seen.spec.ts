@@ -306,6 +306,8 @@ test('the front with a mark still fits a phone', async ({ page }) => {
     expect((list?.y ?? 0) + (list?.height ?? 0)).toBeLessThanOrEqual(height);
     await page.goto(`/stories/?lang=${lang}#${first.route}`);
     const actions = page.locator('[data-story-actions] .action');
+    // As wide as a phone's own font; a bare Linux falls back to a much wider one.
+    await page.addStyleTag({ content: '.pill.action { font-family: Arial, "Liberation Sans" !important; }' });
     await expect(actions).toHaveCount(2);
     const tops = await actions.evaluateAll((buttons) => buttons.map((button) => Math.round(button.getBoundingClientRect().top)));
     expect(tops[0]).toBe(tops[1]);
