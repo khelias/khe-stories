@@ -168,7 +168,7 @@ test('the empty stage at the end leads to making up a story, and the first visit
   await page.goto(`${FAMILY_URL}/`);
   await expect(page.locator('.path-curtain')).toHaveCount(0);
   await page.locator('.path-walk').press('End');
-  await expect(page.locator('.path-action')).toHaveText('Mõtle uus jutt');
+  await expect(page.locator('.path-action')).toHaveText('Mõtle välja uus jutt');
   await page.locator('.path-action').click();
   await expect(view(page)).toHaveAttribute('data-view', 'compose');
   await page.locator('.compose [data-story-close]').click();
