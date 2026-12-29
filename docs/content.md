@@ -12,6 +12,9 @@ every file before anything is written, and the first problem stops it.
       compose.json              the family build's only: what a child picks from
       path.json                 the path the app opens on
       path/<name>.webp          the pictures path.json names
+      stills/<name>.webp        the films' frames the catalog names
+      making.json               the page on how a film is made; optional
+      making/<name>.webp        the pictures making.json names
       audio/<sha256>.m4a        not read by the build; served beside it
 
 ## catalog.json
@@ -29,6 +32,8 @@ every file before anything is written, and the first problem stops it.
       "audio": "fe8b1fa7…",
       "author": null,
       "film": null,
+      "still": null,
+      "alone": false,
       "voice": null
     }
   ]
@@ -59,6 +64,13 @@ every file before anything is written, and the first problem stops it.
   whose tap loads YouTube's player from `www.youtube-nocookie.com`, the one
   frame the page's server must allow. Both builds show a film their content
   names, so a film that is not for everyone stays out of the public content.
+- `still`: a frame of the film, a file name under `stills/` matching
+  `^[a-z0-9-]+\.webp$`, or absent (or `null`); only a story with a `film` may
+  have one. It stands where the app offers the story, which shows the cover
+  without it.
+- `alone`: `true` for a story the sleep counter never starts by itself, or
+  absent (or `false`). The offer at a story's end and the lock screen's next,
+  both a tap, still reach it.
 - `voice`: `"higgs"` for a story read by Boson AI's Higgs Audio, whose licence
   wants that name beside the story, or absent (or `null`) for one read by
   `reader/`, which the footer credits.
@@ -150,6 +162,30 @@ A path picture passes `checkPathWebp`: at most 400 KB and 4096 pixels on a
 side, one `VP8 ` or `VP8L` image, alone or in the extended form with its alpha
 (`VP8X` with no flag but alpha, `ALPH`) and no other chunk, so no metadata and
 no animation.
+
+## making.json
+
+The page on how a story becomes a film, `#kuidas-film`, linked from a story's
+end and the list. Optional: without it nothing links there. `demo/making.json`
+is a small whole example. The page's heading and the films at its end are the
+app's; the rest is `sections`, a non-empty list, each of any of these and at
+least one besides `heading`:
+
+| Field | What it holds |
+|---|---|
+| `heading` | The section's heading; absent for a picture that opens the page. |
+| `paragraphs` | A list of paragraphs. |
+| `pictures` | A list of `picture`, a file name under `making/`, its `alt` and, optionally, its `caption`. Two or more stand side by side on a wide screen. |
+| `rows` | A list of `name` and `text`, for what it is made with. |
+| `link` | An https `href` and its `text`. |
+
+Every text is `{ "et": "…", "en": "…" }`, both non-empty.
+
+A still and a making-of picture pass `checkWideWebp`: 1280 by 720, at most
+200 KB, one `VP8 ` or `VP8L` chunk as a story's raster picture. The build
+writes them as `assets/still-<route>-<hash>.webp` and
+`assets/making-<name>-<hash>.webp`, which the worker does not keep: offline
+the page shows its text, and an offer the story's cover.
 
 ## art/&lt;name&gt;.svg
 

@@ -1,6 +1,6 @@
 # ADR-003: The app opens on a path of stories, drawn from pictures in the content
 
-- **Status:** Accepted (2026-12-23, first for the family build only; amended the same day: both builds, one front page)
+- **Status:** Accepted (2026-12-23, first for the family build only; amended the same day: both builds, one front page; 2026-12-29: the film first, a story's end and the making-of page)
 - **Related:** [ADR-001](001-unejanku-app.md) (two builds, one content contract), [ADR-002](002-a-request-service-beside-the-app.md) (`compose.json`, the family-only file), [estate ADR-031](https://github.com/khelias/khe-architecture/blob/main/decisions/031-stories-public-app-private-stories-audio-outside-git.md) (points 10-13: pictures are the content repo's), [estate ADR-035](https://github.com/khelias/khe-architecture/blob/main/decisions/035-family-shell-and-design-check-with-its-exceptions.md) (points 10 and 12: the room's own look, the family build's own header)
 
 ## Context
@@ -13,7 +13,7 @@ what they and their parent wanted to go on with.
 
 ## Decision
 
-1. **The path is one more view over the same catalog.** It adds no field to a
+1. **The path is one more view over the same catalog.** It needs no field of a
    story and stores one thing of its own, which stories this device has known.
    Text, audio, saving, resuming and the sleep counter do not know of it, so it
    can be replaced or left out without touching them.
@@ -30,6 +30,16 @@ what they and their parent wanted to go on with.
    position by `transform`, and only those near the screen are laid out.
 6. **It opens at the story left unfinished**, else at the newest. When a new
    story waits, one left more than a day ago gives way to it.
+7. **A story's film stands first**, its reading beside it: the family watches
+   more than it listens. A film needs the network, so without it no button
+   opens one and the reading is first. Where one place fills the screen, the
+   next story's cover looks in at its edge.
+8. **A story's end leads on.** Under the text stands the next story in the
+   chain, round to the first, and a reading that ends with none to follow
+   comes there, unless the dim has darkened the screen. A story the content
+   marks `alone` is never started by the sleep counter, only by a tap.
+9. **How a film is made is a page of the content**, `making.json`, as the path
+   is: its words and pictures are the private repo's, the app draws them.
 
 ## Alternatives considered
 

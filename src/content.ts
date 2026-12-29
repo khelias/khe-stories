@@ -11,8 +11,11 @@ export const ART_MAX_BYTES = 200 * 1024;
 export const WEBP_MAX_BYTES = 400 * 1024;
 /** The sizes a raster picture may have: the SVG frame, once or twice over. */
 const WEBP_SIZES = ['600x800', '1200x1600'];
-/** A path picture's file name under `<content>/path/`. */
-const PATH_FILE = /^[a-z0-9-]+\.webp$/;
+/** The largest film still or making-of picture, in bytes, and its size. */
+export const WIDE_MAX_BYTES = 200 * 1024;
+const WIDE_SIZES = ['1280x720'];
+/** A raster picture's file name: under `<content>/path/`, `stills/` or `making/`. */
+const WEBP_FILE = /^[a-z0-9-]+\.webp$/;
 /** The longest side of a path picture, in pixels: a sheet of the walker's steps. */
 const PATH_MAX_SIDE = 4096;
 /** A YouTube video's id. */
@@ -39,6 +42,10 @@ export interface CatalogEntry {
   readonly author: string | null;
   /** The YouTube id of the story's film, null for a story without one. */
   readonly film: string | null;
+  /** A frame of the film under `<content>/stills/`, null without one; only a story with a film has it. */
+  readonly still: string | null;
+  /** Never started by the sleep counter: this story plays only when someone picks it. */
+  readonly alone: boolean;
   /** `higgs` for a story read by Higgs Audio, whose licence wants its name beside the story; null for the reader's own XTTS. */
   readonly voice: 'higgs' | null;
 }
@@ -64,6 +71,8 @@ export interface BuiltStory extends CatalogEntry {
   readonly data: string;
   /** The URL of the story's picture, or null for the fallback scene. */
   readonly picture: string | null;
+  /** The URL of the film's still, or null. */
+  readonly stillPicture: string | null;
 }
 
 /** What the page's `stories-content` block holds. */
@@ -72,6 +81,8 @@ export interface PageContent {
   /** What the compose view offers; null without `compose.json`, which only the family build reads. */
   readonly compose: Compose | null;
   readonly path: StoryPath;
+  /** How a film is made; null without `making.json`, and then nothing links to it. */
+  readonly making: Making | null;
 }
 
 export class ContentError extends Error {
@@ -118,6 +129,11 @@ function entry(value: unknown, index: number): CatalogEntry {
   }
   const film = raw.film ?? null;
   if (film !== null && (typeof film !== 'string' || !FILM.test(film))) throw new ContentError(`${where}.film is neither null nor a YouTube video's id`);
+  const still = raw.still ?? null;
+  if (still !== null && (typeof still !== 'string' || !WEBP_FILE.test(still))) throw new ContentError(`${where}.still is neither null nor a file name matching ${String(WEBP_FILE)}`);
+  if (still !== null && film === null) throw new ContentError(`${where} has a still without a film`);
+  const alone = raw.alone ?? false;
+  if (typeof alone !== 'boolean') throw new ContentError(`${where}.alone is neither true nor false`);
   const voice = raw.voice ?? null;
   if (voice !== null && voice !== 'higgs') throw new ContentError(`${where}.voice is neither null nor "higgs"`);
   return {
@@ -130,6 +146,8 @@ function entry(value: unknown, index: number): CatalogEntry {
     audio,
     author,
     film,
+    still,
+    alone,
     voice,
   };
 }
@@ -260,9 +278,9 @@ function share(value: unknown, where: string, least = 0): number {
   return value;
 }
 
-function pathFile(value: unknown, where: string): string {
+function webpFile(value: unknown, where: string): string {
   const name = text(value, where);
-  if (!PATH_FILE.test(name)) throw new ContentError(`${where} "${name}" is not ${String(PATH_FILE)}`);
+  if (!WEBP_FILE.test(name)) throw new ContentError(`${where} "${name}" is not ${String(WEBP_FILE)}`);
   return name;
 }
 
@@ -281,13 +299,13 @@ function pathPlace(value: unknown, where: string): PathPlace {
     const at = object(raw.moon, `${where}.moon`);
     moon = { x: share(at.x, `${where}.moon.x`, -4), y: share(at.y, `${where}.moon.y`) };
   }
-  return { picture: pathFile(raw.picture, `${where}.picture`), ground, stand: share(raw.stand, `${where}.stand`, -4), moon };
+  return { picture: webpFile(raw.picture, `${where}.picture`), ground, stand: share(raw.stand, `${where}.stand`, -4), moon };
 }
 
 function pathFrames(value: unknown, where: string): PathFrames {
   const raw = object(value, where);
   if (typeof raw.frames !== 'number' || !Number.isInteger(raw.frames) || raw.frames < 1 || raw.frames > 24) throw new ContentError(`${where}.frames is not a whole number from 1 to 24`);
-  return { picture: pathFile(raw.picture, `${where}.picture`), frames: raw.frames };
+  return { picture: webpFile(raw.picture, `${where}.picture`), frames: raw.frames };
 }
 
 /** `path.json`, checked. */
@@ -301,7 +319,7 @@ export function parsePath(value: unknown): StoryPath {
   const strips = raw.strips.map((value, index) => {
     const where = `path.strips[${String(index)}]`;
     const strip = object(value, where);
-    return { picture: pathFile(strip.picture, `${where}.picture`), width: share(strip.width, `${where}.width`, 0.1), speed: share(strip.speed, `${where}.speed`) };
+    return { picture: webpFile(strip.picture, `${where}.picture`), width: share(strip.width, `${where}.width`, 0.1), speed: share(strip.speed, `${where}.speed`) };
   });
   const moon = object(raw.moon, 'path.moon');
   const says = moon.says === undefined ? null : object(moon.says, 'path.moon.says');
@@ -314,9 +332,9 @@ export function parsePath(value: unknown): StoryPath {
     theatre: { ...pathPlace(raw.theatre, 'path.theatre'), stage: area(object(raw.theatre, 'path.theatre').stage, 'path.theatre.stage') },
     wood: pathPlace(raw.wood, 'path.wood'),
     strips,
-    curtain: pathFile(raw.curtain, 'path.curtain'),
+    curtain: webpFile(raw.curtain, 'path.curtain'),
     moon: {
-      picture: pathFile(moon.picture, 'path.moon.picture'),
+      picture: webpFile(moon.picture, 'path.moon.picture'),
       size: share(moon.size, 'path.moon.size'),
       says: says && { full: text(says.full, 'path.moon.says.full'), new: text(says.new, 'path.moon.says.new'), waxing: text(says.waxing, 'path.moon.says.waxing'), waning: text(says.waning, 'path.moon.says.waning') },
     },
@@ -346,6 +364,77 @@ export function buildPath(path: StoryPath, routes: ReadonlySet<string>, address:
     walker: { ...path.walker, walk: at(path.walker.walk), rest: at(path.walker.rest) },
   };
 }
+
+/** Words in both languages. */
+export interface Words {
+  readonly et: string;
+  readonly en: string;
+}
+
+export interface MakingPicture {
+  /** The file under `<content>/making/`, or its address once built. */
+  readonly picture: string;
+  readonly alt: Words;
+  readonly caption: Words | null;
+}
+
+/** One part of the page on how a film is made; what it does not have is null or empty. */
+export interface MakingSection {
+  readonly heading: Words | null;
+  readonly paragraphs: readonly Words[];
+  readonly pictures: readonly MakingPicture[];
+  readonly rows: readonly { readonly name: Words; readonly text: Words }[];
+  readonly link: { readonly href: string; readonly text: Words } | null;
+}
+
+/** The page on how a story becomes a film (docs/content.md). */
+export interface Making {
+  readonly sections: readonly MakingSection[];
+}
+
+function words(value: unknown, where: string): Words {
+  const raw = object(value, where);
+  return { et: text(raw.et, `${where}.et`), en: text(raw.en, `${where}.en`) };
+}
+
+function optionalList<T>(value: unknown, where: string, read: (item: unknown, where: string) => T): T[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) throw new ContentError(`${where} is not a list`);
+  return value.map((item, index) => read(item, `${where}[${String(index)}]`));
+}
+
+/** `making.json`, checked. */
+export function parseMaking(value: unknown): Making {
+  const raw = object(value, 'making');
+  const sections = optionalList(raw.sections, 'making.sections', (item, where): MakingSection => {
+    const section = object(item, where);
+    const link = section.link === undefined ? null : object(section.link, `${where}.link`);
+    const href = link && text(link.href, `${where}.link.href`);
+    if (href !== null && !href.startsWith('https://')) throw new ContentError(`${where}.link.href "${href}" is not an https address`);
+    const read = {
+      heading: section.heading === undefined ? null : words(section.heading, `${where}.heading`),
+      paragraphs: optionalList(section.paragraphs, `${where}.paragraphs`, words),
+      pictures: optionalList(section.pictures, `${where}.pictures`, (picture, at) => {
+        const each = object(picture, at);
+        return { picture: webpFile(each.picture, `${at}.picture`), alt: words(each.alt, `${at}.alt`), caption: each.caption === undefined ? null : words(each.caption, `${at}.caption`) };
+      }),
+      rows: optionalList(section.rows, `${where}.rows`, (row, at) => {
+        const each = object(row, at);
+        return { name: words(each.name, `${at}.name`), text: words(each.text, `${at}.text`) };
+      }),
+      link: link && href !== null ? { href, text: words(link.text, `${where}.link.text`) } : null,
+    };
+    if (!read.paragraphs.length && !read.pictures.length && !read.rows.length && !read.link) throw new ContentError(`${where} is empty`);
+    return read;
+  });
+  if (!sections.length) throw new ContentError('making.sections is not a non-empty list');
+  return { sections };
+}
+
+/** The making-of page with each picture's file name changed to what `address` gives for it. */
+export const buildMaking = ({ sections }: Making, address: (file: string) => string): Making => ({
+  sections: sections.map((section) => ({ ...section, pictures: section.pictures.map((each) => ({ ...each, picture: address(each.picture) })) })),
+});
 
 /** The stories a build holds: the public one only those marked published. */
 export function storiesFor(build: BuildName, catalog: Catalog): readonly CatalogEntry[] {
@@ -493,16 +582,29 @@ function webpSize(bytes: Uint8Array, view: DataView, { name, at, size }: { name:
 
 const viewOf = (bytes: Uint8Array) => new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
-/** Checks a story's raster picture and throws a ContentError naming the first problem: size,
- *  and a RIFF WEBP file of exactly one VP8 or VP8L image of one of the contract's sizes. A
- *  file with any other chunk (VP8X with its metadata, animation) fails. */
-export function checkWebp(bytes: Uint8Array, where: string): void {
-  const fail: Fail = (problem) => { throw new ContentError(`${where}: ${problem}`); };
+/** One VP8 or VP8L image and nothing else, of one of `sizes`. */
+function checkPlainWebp(bytes: Uint8Array, sizes: readonly string[], fail: Fail): void {
   const view = viewOf(bytes);
   const [chunk, ...more] = webpChunks(bytes, view, fail);
   if (!chunk || more.length) return fail(`the ${chunk?.name ?? ''} chunk is not the file's only one`);
   const size = webpSize(bytes, view, chunk, fail).join('x');
-  if (!WEBP_SIZES.includes(size)) fail(`${size} is not one of ${WEBP_SIZES.join(', ')}`);
+  if (!sizes.includes(size)) fail(`${size} is not one of ${sizes.join(', ')}`);
+}
+
+const failAt = (where: string): Fail => (problem) => { throw new ContentError(`${where}: ${problem}`); };
+
+/** Checks a story's raster picture and throws a ContentError naming the first problem: size,
+ *  and a RIFF WEBP file of exactly one VP8 or VP8L image of one of the contract's sizes. A
+ *  file with any other chunk (VP8X with its metadata, animation) fails. */
+export function checkWebp(bytes: Uint8Array, where: string): void {
+  checkPlainWebp(bytes, WEBP_SIZES, failAt(where));
+}
+
+/** Checks a film's still or a making-of picture: as a story's, wide and smaller. */
+export function checkWideWebp(bytes: Uint8Array, where: string): void {
+  const fail = failAt(where);
+  if (bytes.byteLength > WIDE_MAX_BYTES) fail(`over ${String(WIDE_MAX_BYTES)} bytes`);
+  checkPlainWebp(bytes, WIDE_SIZES, fail);
 }
 
 /** Checks a path picture: as a story's, of any size up to PATH_MAX_SIDE, and it may see

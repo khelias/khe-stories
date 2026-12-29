@@ -9,7 +9,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { dirname, join, relative, sep } from 'node:path';
 import { BUILDS } from '../src/builds.ts';
 import type { WorkerShell } from '../src/offline-names.ts';
-import { builtFor, fillPage, loadContent, servedFiles } from './content.ts';
+import { builtFor, fillPage, loadContent, onlinePictures, servedFiles } from './content.ts';
 
 // Written for the deploy and crawlers, not the page.
 const NOT_PRECACHED = new Set(['index.html', 'sw.js', 'catalog.json', 'robots.txt']);
@@ -42,11 +42,12 @@ export function place(kit: string, contentDir: string, out: string): void {
   const files = filesIn(out);
   const hash = createHash('sha256');
   for (const file of files) hash.update(file).update(readFileSync(join(out, file)));
+  const online = new Set(onlinePictures(content).map(({ file }) => file));
   const shell: WorkerShell = {
     build,
     base,
     version: hash.digest('hex').slice(0, 12),
-    precache: ['', ...files.filter((file) => !NOT_PRECACHED.has(file))],
+    precache: ['', ...files.filter((file) => !NOT_PRECACHED.has(file) && !online.has(file))],
     audio: content.catalog.stories.map((story) => story.audio).filter((sha) => sha !== null),
   };
   writeFileSync(join(out, 'sw.js'), `const STORIES_SHELL=${JSON.stringify(shell)};\n${readFileSync(join(kit, 'sw.js'), 'utf8')}`);

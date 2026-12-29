@@ -38,8 +38,16 @@ worker deciding by URL). The content contract is
   ([estate ADR-031](https://github.com/khelias/khe-architecture/blob/main/decisions/031-stories-public-app-private-stories-audio-outside-git.md)
   point 13),
   and `checkWebp` for the raster ones.
-- `src/film.ts` - a story's film from YouTube: the
-  buttons and the dialog whose player loads when it is opened.
+- `src/film.ts` - a story's film from YouTube: the dialog whose player loads
+  when it is opened, and `data-offline` on the body, which hides every button
+  that opens one (`data-watch`).
+- `src/actions.ts` - "Vaata filmi" and "Kuula" side by side, on the path and at
+  a story's end.
+- `src/ending.ts` - what stands under a story's text: the next story, the
+  making-of page, the list. `stories.ts` `ended` brings it on the screen.
+- `src/making.ts` - the page on how a film is made, `#kuidas-film`, from the
+  content's `making.json`.
+- `src/dom.ts` - `make`, an element with its class and children.
 - `src/art.ts` - a story's picture as an `<img>`; `src/art/night.svg` is the
   fallback scene for a story without one. It also measures how light a picture
   is: the listening view dims a day scene (`data-day`).

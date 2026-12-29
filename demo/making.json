@@ -1,0 +1,29 @@
+{
+  "sections": [
+    {
+      "pictures": [{ "picture": "siil.webp", "alt": { "et": "Siil kuuvalgel", "en": "A hedgehog in the moonlight" } }]
+    },
+    {
+      "heading": { "et": "Kõigepealt on jutt", "en": "First comes the story" },
+      "paragraphs": [
+        { "et": "Siil otsis und ja keegi kirjutas selle üles.", "en": "A hedgehog went looking for sleep, and someone wrote it down." },
+        { "et": "Alles siis tehti pildid.", "en": "Only then were the pictures made." }
+      ]
+    },
+    {
+      "heading": { "et": "Pilv sai paremaks", "en": "The cloud got better" },
+      "pictures": [
+        { "picture": "tahed.webp", "alt": { "et": "Taevas ilma pilveta", "en": "A sky without a cloud" }, "caption": { "et": "Enne", "en": "Before" } },
+        { "picture": "pilv.webp", "alt": { "et": "Taevas pilvega", "en": "A sky with a cloud" }, "caption": { "et": "Pärast", "en": "After" } }
+      ]
+    },
+    {
+      "heading": { "et": "Millega see on tehtud", "en": "What it is made with" },
+      "rows": [
+        { "name": { "et": "Pilt", "en": "Picture" }, "text": { "et": "Joonistatud paberile.", "en": "Drawn on paper." } },
+        { "name": { "et": "Heli", "en": "Sound" }, "text": { "et": "Vihm on herned purgis.", "en": "The rain is peas in a jar." } }
+      ],
+      "link": { "href": "https://github.com/khelias/khe-stories", "text": { "et": "Lehe lähtekood GitHubis", "en": "The page’s source code on GitHub" } }
+    }
+  ]
+}
