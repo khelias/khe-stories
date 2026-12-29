@@ -182,7 +182,10 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     document.querySelector<HTMLElement>(to ?? heir[view])?.focus({ preventScroll: true });
   }
   const resumeLabel = (t: number) => fillTemplate(text('resume'), { t: clock(t) });
-  const minutes = (key: CopyKey, seconds: number) => fillTemplate(text(key), { n: Math.max(1, Math.round(seconds / 60)) });
+  const minutes = (key: CopyKey, seconds: number) => {
+    const n = Math.max(1, Math.round(seconds / 60));
+    return key === 'minutes' && n === 1 ? text('minute') : fillTemplate(text(key), { n });
+  };
   const resumeAt = ({ entry }: Item) => (entry.duration === null ? null : positionFor(localPositions.read(entry.route), entry.duration));
 
   function labels(route: string): Labels {
