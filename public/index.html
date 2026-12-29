@@ -30,8 +30,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#0b0f1d">
   <script>(function(){var f=false;try{var R='/stories/',k='khe-view:'+R,s=sessionStorage,n=Date.now(),t=Number(s.getItem(k)),r=document.referrer,u,p;f=t>0&&t<=n&&n-t<1800000;if(!f&&r){u=new URL(r);p=u.pathname;f=u.origin===location.origin?p.indexOf(R)!==0&&p+'/'!==R:u.origin==='https://khe.ee'||u.origin==='https://games.khe.ee'}if(f&&(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true))f=false;if(f)s.setItem(k,String(n))}catch(e){f=false}if(!f)document.documentElement.setAttribute('data-khe-view','product')})()</script>
-  <script type="module" crossorigin src="/stories/assets/index-C5F6onwp.js"></script>
-  <link rel="stylesheet" crossorigin href="/stories/assets/index-DDEGuLjt.css">
+  <script type="module" crossorigin src="/stories/assets/index-Cbw4XI_b.js"></script>
+  <link rel="stylesheet" crossorigin href="/stories/assets/index-Bp7YdaPD.css">
 </head>
 <body class="stories-page" data-view="path">
   <div class="library-sky" aria-hidden="true"><img src="/stories/assets/night-CEJTNh5w.svg" alt="" decoding="async"></div>
@@ -72,6 +72,7 @@
       </a>
       <h1 class="library-title" id="series-title" lang="et" tabindex="-1">Jänkujutud</h1>
       <div class="cards" data-cards></div>
+      <a class="library-making" href="#kuidas-film" data-i18n="making" data-making-link hidden>Kuidas jutust saab film</a>
       <p class="library-note"><span data-i18n="someStories">Siin on mõned jutud kogust, ülejäänud jäävad perele.</span> <a href="https://stories.khe.ee/?lang=et" data-i18n="familyLink" data-link="family">Perele</a></p>
       <section class="shelf" aria-labelledby="shelf-title" data-shelf hidden>
         <h2 class="library-title" id="shelf-title" data-i18n="shelf">Meie enda jutud</h2>
@@ -95,7 +96,7 @@
             <span class="visually-hidden" data-save-label>Hoia telefonis</span>
           </button>
         </span>
-        <button class="glass-button story-film-button" type="button" aria-label="Vaata filmi" aria-haspopup="dialog" data-i18n-aria="film" data-film-open hidden>
+        <button class="glass-button story-film-button" type="button" aria-label="Vaata filmi" aria-haspopup="dialog" data-i18n-aria="film" data-film-open data-watch hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 6h17v12h-17zM10.4 9.3v5.4l4.5-2.7z"/></svg>
         </button>
         <button class="glass-button story-whole-button" type="button" aria-label="Kogu tekst" aria-pressed="false" data-i18n-aria="wholeText" data-whole-button>
@@ -120,7 +121,7 @@
               <p class="story-start-meta"><span data-story-length></span><br><span data-i18n="aiVoice">Ette loeb tehisintellekti hääl.</span><span data-story-higgs hidden><br><a href="https://www.boson.ai/higgs-audio">Boson AI's Higgs Audio</a></span></p>
             </div>
             <p class="story-no-reading" data-i18n="noReading" data-story-no-reading hidden>Ettelugemist praegu ei ole.</p>
-            <button class="pill film-button" type="button" aria-haspopup="dialog" data-film-open hidden>
+            <button class="pill film-button" type="button" aria-haspopup="dialog" data-film-open data-watch hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 6.5h17v11h-17zM10.2 9.4v5.2l4.4-2.6z"/></svg>
               <span data-i18n="film">Vaata filmi</span>
             </button>
@@ -153,7 +154,15 @@
 
         <p class="story-line" lang="et" aria-hidden="true" data-story-line></p>
         <div class="story-text" lang="et" data-story-text></div>
+        <section class="ending" aria-labelledby="ending-title" data-ending></section>
       </div>
+    </article>
+
+    <article class="making" aria-labelledby="making-title" data-making>
+      <a class="library-back" href="./" data-story-close>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg><span data-i18n="back">Tagasi</span>
+      </a>
+      <h1 id="making-title" tabindex="-1" data-i18n="making">Kuidas jutust saab film</h1>
     </article>
   </main>
 
@@ -189,7 +198,7 @@
       <button class="glass-button" type="button" aria-label="Sulge film" data-i18n-aria="filmClose" data-film-close>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
-      <h2 id="film-title" lang="et" data-story-title></h2>
+      <h2 id="film-title" lang="et" data-film-title></h2>
     </div>
     <div class="film-frame" data-film-frame></div>
   </dialog>
