@@ -14,6 +14,9 @@ const WEBP_SIZES = ['600x800', '1200x1600'];
 /** The largest film still or making-of picture, in bytes, and its size. */
 export const WIDE_MAX_BYTES = 200 * 1024;
 const WIDE_SIZES = ['1280x720'];
+/** The largest share picture, in bytes, which every messenger still takes, and its size. */
+const SHARE_MAX_BYTES = 300 * 1024;
+const SHARE_SIZE = '1200x630';
 /** A raster picture's file name: under `<content>/path/`, `stills/` or `making/`. */
 const WEBP_FILE = /^[a-z0-9-]+\.webp$/;
 /** The longest side of a path picture, in pixels: a sheet of the walker's steps. */
@@ -25,7 +28,7 @@ const AUTHOR_MAX = 40;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 export interface CatalogEntry {
-  /** The story's hash in the address, never changed once published. */
+  /** The story's name in its address, never changed once published. */
   readonly route: string;
   readonly title: string;
   /** `YYYY-MM-DD`, or `YYYY-<season>` when only the season is known. */
@@ -626,4 +629,39 @@ export function checkPathWebp(bytes: Uint8Array, where: string): void {
     const canvas = [4, 7].map((offset) => (view.getUint32(extended.at + offset, true) & 0xffffff) + 1);
     if (canvas[0] !== width || canvas[1] !== height) fail('a VP8X header whose size is not the image\'s');
   }
+}
+
+/** Checks a story's share picture, which only messengers and search engines fetch: a JPEG of
+ *  one image, 1200 by 630, with nothing beside it but its JFIF header, so no metadata. */
+export function checkShareJpeg(bytes: Uint8Array, where: string): void {
+  const fail = failAt(where);
+  const view = viewOf(bytes);
+  const size = bytes.byteLength;
+  if (size > SHARE_MAX_BYTES) fail(`over ${String(SHARE_MAX_BYTES)} bytes`);
+  if (size < 4 || view.getUint16(0) !== 0xffd8) fail('not a JPEG file');
+  let frame = '';
+  let at = 2;
+  while (at + 4 <= size) {
+    if (bytes[at] !== 0xff) fail('a segment without its marker');
+    const kind = bytes[at + 1] ?? 0;
+    const length = view.getUint16(at + 2);
+    if (length < 2 || at + 2 + length > size) fail('a segment that ends after the file');
+    if (kind === 0xc0 || kind === 0xc2) {
+      if (frame || length < 8) fail('more than one image');
+      frame = `${String(view.getUint16(at + 7))}x${String(view.getUint16(at + 5))}`;
+    } else if (kind === 0xe0) {
+      // JFIF's own header without its thumbnail, once.
+      if (at !== 2 || length !== 16 || view.getUint32(at + 4) !== 0x4a464946) fail('a JFIF header with more in it');
+    } else if (![0xdb, 0xc4, 0xdd, 0xda].includes(kind)) {
+      fail(`the segment ${kind.toString(16)} is not the image's`);
+    }
+    at += 2 + length;
+    // A scan's bytes run to the next marker that is not one of its own.
+    if (kind === 0xda) while (at + 1 < size && !(bytes[at] === 0xff && bytes[at + 1] !== 0 && ((bytes[at + 1] ?? 0) & 0xf8) !== 0xd0)) at += 1;
+    if (at + 2 === size && view.getUint16(at) === 0xffd9) {
+      if (frame !== SHARE_SIZE) fail(`${frame || 'no size'} is not ${SHARE_SIZE}`);
+      return;
+    }
+  }
+  fail('it does not end as a JPEG');
 }

@@ -1,5 +1,4 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
-import { LIST_HASH } from '../src/offline-names.ts';
 import { FAMILY_URL } from './build.ts';
 
 /** STORIES_SHOTS=<dir> saves each step at phone and desktop width, for looking at it. */
@@ -51,7 +50,7 @@ test('the public build has no compose view', async ({ page }) => {
 
 test('a parent pairs the phone, then the child sends her own story and sees it waiting', async ({ page }) => {
   const state = await stubApi(page);
-  await page.goto(`${FAMILY_URL}/${LIST_HASH}`);
+  await page.goto(`${FAMILY_URL}/all/`);
   await page.locator('.compose-link').click();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'compose');
 
@@ -88,7 +87,7 @@ test('a parent pairs the phone, then the child sends her own story and sees it w
 test('an idea carries its cast, place and kind, and a cap says when to come back', async ({ page }) => {
   const state = await stubApi(page, { refuse: 'day' });
   state.paired = true;
-  await page.goto(`${FAMILY_URL}/#uus-jutt`);
+  await page.goto(`${FAMILY_URL}/new/`);
   const form = page.locator('[data-compose-request]');
   await form.getByRole('radio', { name: /Räägin idee/ }).click();
   await form.getByText('Konn').click();
@@ -113,7 +112,7 @@ test('a request on the shelf links to its story, with or without its reading', a
     { id: 'a3', state: 'read', ...story },
     { id: 'a4', state: 'silent', ...story },
   );
-  await page.goto(`${FAMILY_URL}/#uus-jutt`);
+  await page.goto(`${FAMILY_URL}/new/`);
   await expect(page.locator('.compose-recent li')).toHaveText([
     'Naljakas juttKohe riiulil',
     'Konn tahtis lennataRiiulil, ettelugemine tuleb',
@@ -145,7 +144,7 @@ test('leaving the view stops a recording, also one the parent allows only afterw
   });
   const allow = () => page.evaluate(() => { (window as unknown as { allowMicrophone: () => void }).allowMicrophone(); });
   const body = page.locator('body');
-  await page.goto(`${FAMILY_URL}/#uus-jutt`);
+  await page.goto(`${FAMILY_URL}/new/`);
   await page.getByRole('radio', { name: /Räägin idee/ }).click();
   const record = page.locator('.compose-record');
   await record.click();

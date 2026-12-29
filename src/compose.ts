@@ -1,11 +1,11 @@
-// The compose view, `#uus-jutt`, in the family build only (estate ADR-037): a child asks for a
+// The compose view, `new/`, in the family build only (estate ADR-037): a child asks for a
 // story, written by her or told as an idea, and sees how her requests are getting on. A parent
 // pairs the phone first with the family phrase (estate ADR-038). The request service is under
 // /api/ on the same origin (docs/decisions/002).
 import { CLIP_MAX, RECORD_SECONDS, TEXT_MAX, type ClipType, type RequestState } from '../server/contract.ts';
 import { fill, type CopyKey } from './copy.ts';
 import type { Compose, ComposeChoice } from './content.ts';
-import { COMPOSE_HASH } from './offline-names.ts';
+import { storyPath, viewPath } from './addresses.ts';
 import { clock, need } from './stories.ts';
 
 type Me = { paired: true; child: string; minutesPerStory: number } | { paired: false; children: string[] };
@@ -109,16 +109,18 @@ const pushable = () => 'serviceWorker' in navigator && 'PushManager' in window &
 export interface ComposeView {
   /** Labels that are not plain `data-i18n` text, after a language switch. */
   readonly showLabels: () => void;
+  /** The view opened: it asks the service what is new, and shows a fresh form. */
+  readonly opened: () => void;
   /** The view was left: a recording stops, and what was said is kept for coming back. */
   readonly left: () => void;
 }
 
-export function startCompose(compose: Compose, text: (key: CopyKey) => string): ComposeView {
+export function startCompose(compose: Compose, base: string, text: (key: CopyKey) => string): ComposeView {
   const app = need('.stories-app');
   const shelf = need('[data-shelf]');
   const nameOf = (id: string) => compose.kinds.find((kind) => kind.id === id)?.name ?? id;
 
-  shelf.querySelector('h2')?.after(el('a', { class: 'compose-link', href: COMPOSE_HASH },
+  shelf.querySelector('h2')?.after(el('a', { class: 'compose-link', href: base + viewPath('compose') },
     el('span', { class: 'compose-link-plus', 'aria-hidden': 'true' }, '+'), label('span', 'composeLink', text)));
 
   // Pairing.
@@ -167,7 +169,7 @@ export function startCompose(compose: Compose, text: (key: CopyKey) => string): 
   const view = el('section', { class: 'compose', 'aria-labelledby': 'compose-title', 'data-compose': '' },
     el('div', { class: 'compose-bar' },
       // The story page's back button: stories.ts takes it back to the library.
-      el('a', { class: 'glass-button', href: './', 'aria-label': text('back'), 'data-i18n-aria': 'back', 'data-story-close': '' }),
+      el('a', { class: 'glass-button', href: base, 'aria-label': text('back'), 'data-i18n-aria': 'back', 'data-story-close': '' }),
       label('h1', 'composeTitle', text, { id: 'compose-title', tabindex: '-1' })),
     loadError, pairForm, requestForm, sent, recent, unpair);
   const back = view.querySelector('[data-story-close]');
@@ -179,6 +181,8 @@ export function startCompose(compose: Compose, text: (key: CopyKey) => string): 
   let minutes = 0;
   let requests: Recent[] = [];
   let clip: { blob: Blob; seconds: number } | null = null;
+  /** Whether the view is the one on the screen. */
+  let shown = false;
   let recording: { recorder: MediaRecorder; started: number; timer: number } | null = null;
   let sending = false;
   let errors: Partial<Record<'load' | 'pair' | 'send', CopyKey>> = {};
@@ -211,7 +215,7 @@ export function startCompose(compose: Compose, text: (key: CopyKey) => string): 
     loadError.hidden = !errors.load;
     recentList.replaceChildren(...requests.map((request) => {
       const name = ON_SHELF.has(request.state) && request.route && request.title
-        ? el('a', { href: `#${request.route}`, lang: 'et' }, request.title)
+        ? el('a', { href: base + storyPath(request.route), lang: 'et' }, request.title)
         : el('span', { lang: 'et' }, nameOf(request.kind));
       return el('li', { 'data-state': request.state }, name, el('span', { class: 'compose-state' }, text(STATE_KEYS[request.state])));
     }));
@@ -289,7 +293,7 @@ export function startCompose(compose: Compose, text: (key: CopyKey) => string): 
     delete errors.send;
     navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
       // Allowed only after the view was left.
-      if (window.location.hash !== COMPOSE_HASH) {
+      if (!shown) {
         stream.getTracks().forEach((track) => { track.stop(); });
         return;
       }
@@ -368,14 +372,17 @@ export function startCompose(compose: Compose, text: (key: CopyKey) => string): 
     });
   });
 
-  // Each time the view opens: what the service knows now, and a fresh form.
-  const opened = () => {
-    if (window.location.hash !== COMPOSE_HASH) return;
-    minutes = 0;
-    void load();
-  };
-  window.addEventListener('hashchange', opened);
-  opened();
   show();
-  return { showLabels: show, left: stopRecording };
+  return {
+    showLabels: show,
+    opened() {
+      shown = true;
+      minutes = 0;
+      void load();
+    },
+    left() {
+      shown = false;
+      stopRecording();
+    },
+  };
 }

@@ -6,10 +6,11 @@
 // build/sw.ts compiles this file, and build/place.ts puts STORIES_SHELL before it.
 import { createPartialResponse } from 'workbox-range-requests';
 import type { Notice } from '../server/contract.ts';
+import { storyPath, viewPath } from './addresses.ts';
 import { ROUTE } from './content.ts';
 import { COPY } from './copy.ts';
 import { shownNotices } from './notices.ts';
-import { AUDIO_PREFIX, COMPOSE_HASH, SAVED_PREFIX, audioCacheName, audioUrl, isShellCache, keepable, shaUnder, shellCacheName, type WorkerShell } from './offline-names.ts';
+import { AUDIO_PREFIX, SAVED_PREFIX, audioCacheName, audioUrl, isShellCache, keepable, shaUnder, shellCacheName, type WorkerShell } from './offline-names.ts';
 
 declare const self: ServiceWorkerGlobalScope;
 declare global {
@@ -22,29 +23,39 @@ const BASE = STORIES_SHELL.base;
 const SHELL = shellCacheName(STORIES_SHELL.version);
 const AUDIO = audioCacheName(STORIES_SHELL.build);
 const PRECACHE = new Set(STORIES_SHELL.precache);
+/** The pages, also as typed without the closing slash. */
+const PAGES = new Set(STORIES_SHELL.pages.flatMap((path) => [path, path.replace(/\/$/, '')]));
+/** Files asked for at once in an install, so that a sound started meanwhile is not starved. */
+const AT_ONCE = 4;
 const NAVIGATION_TIMEOUT_MS = 3000;
 
-// nginx answers an unknown path under the base with index.html, status 200.
+// The family's nginx answers an unknown path with index.html, status 200.
 const isExpected = (path: string, response: Response) =>
   path === '' || !(response.headers.get('content-type') ?? '').includes('text/html');
 
 // Hashed assets never change under their name, so the HTTP cache may answer them; the rest
-// is asked of the server. A deploy deletes old hashed files, so one missing file fails the
+// is asked of the server.
+async function keep(cache: Cache, path: string): Promise<void> {
+  const url = BASE + path;
+  const mode: RequestCache = path.startsWith('assets/') ? 'default' : 'reload';
+  const response = await fetch(url, { cache: mode, credentials: 'include', redirect: 'manual', priority: 'low' });
+  if (!keepable(response) || !isExpected(path, response)) {
+    throw new Error(`precache: ${url} answered ${String(response.status)} ${response.type}`);
+  }
+  await cache.put(url, response);
+}
+
+// A deploy deletes old hashed files, so one missing file fails the
 // whole install and the previous worker keeps its complete cache.
 async function precache(): Promise<void> {
   // A rollback can reinstall the version that is running, whose cache must survive a failure.
   const reinstall = await caches.has(SHELL);
   const cache = await caches.open(SHELL);
   try {
+    const left = [...PRECACHE];
     await Promise.all(
-      [...PRECACHE].map(async (path) => {
-        const url = BASE + path;
-        const mode: RequestCache = path.startsWith('assets/') ? 'default' : 'reload';
-        const response = await fetch(url, { cache: mode, credentials: 'include', redirect: 'manual' });
-        if (!keepable(response) || !isExpected(path, response)) {
-          throw new Error(`precache: ${url} answered ${String(response.status)} ${response.type}`);
-        }
-        await cache.put(url, response);
+      Array.from({ length: AT_ONCE }, async () => {
+        for (let path = left.shift(); path !== undefined; path = left.shift()) await keep(cache, path);
       }),
     );
     // An older worker that activates during this install prunes this cache.
@@ -78,9 +89,10 @@ self.addEventListener('message', (event) => {
   if ((event.data as { type?: unknown } | null)?.type === 'skip-waiting') void self.skipWaiting();
 });
 
-// Network first, so a deploy shows at once. A redirect away, such as an expired Cloudflare
+// Network first, so a deploy shows at once. The front's copy stands in for every page, since the app reads the address;
+// a page the server refuses, as one that is gone (404), is not shown from it, so a withdrawn story does not come back. A redirect away, such as an expired Cloudflare
 // Access session, is answered as it came, so the browser follows it at the top level.
-async function navigate(request: Request): Promise<Response> {
+async function navigate(request: Request, front: boolean): Promise<Response> {
   const network = fetch(request);
   const cache = await caches.open(SHELL);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -91,9 +103,10 @@ async function navigate(request: Request): Promise<Response> {
     const response = await Promise.race([network, timeout]);
     if (response.type === 'opaqueredirect') return response;
     if (keepable(response)) {
-      await cache.put(BASE, response.clone());
+      if (front) await cache.put(BASE, response.clone());
       return response;
     }
+    if (!front && response.status < 500) return response;
     return (await cache.match(BASE)) ?? response;
   } catch {
     return (await cache.match(BASE)) ?? network;
@@ -129,7 +142,8 @@ self.addEventListener('fetch', (event) => {
   if (savedSha) {
     event.respondWith(saved(request, savedSha));
   } else if (request.mode === 'navigate') {
-    if (path === '' || path === 'index.html') event.respondWith(navigate(request));
+    const front = path === '' || path === 'index.html';
+    if (front || PAGES.has(path)) event.respondWith(navigate(request, front));
   } else if (PRECACHE.has(path)) {
     event.respondWith(shell(request, url.pathname));
   }
@@ -170,7 +184,7 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const route = (event.notification.data as { route?: unknown } | null)?.route;
-  const url = `${BASE}${typeof route === 'string' && ROUTE.test(route) ? `#${route}` : COMPOSE_HASH}`;
+  const url = `${BASE}${typeof route === 'string' && ROUTE.test(route) ? storyPath(route) : viewPath('compose')}`;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const open = windows.find((client) => new URL(client.url).pathname.startsWith(BASE));

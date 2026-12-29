@@ -13,6 +13,7 @@ every file before anything is written, and the first problem stops it.
       path.json                 the path the app opens on
       path/<name>.webp          the pictures path.json names
       stills/<name>.webp        the films' frames the catalog names
+      share/<route>.jpg         what a chat shows beside a link to the story; optional
       making.json               the page on how a film is made; optional
       making/<name>.webp        the pictures making.json names
       audio/<sha256>.m4a        not read by the build; served beside it
@@ -40,9 +41,10 @@ every file before anything is written, and the first problem stops it.
 }
 ```
 
-- `route`: the story's hash in the address (`#siil-otsis-und`), matching
+- `route`: the story's address (`/stories/siil-otsis-und/`), matching
   `^[a-z0-9-]+$`, unique, and never changed once a story is published, since
-  it is in every shared link and in the listener's stored position.
+  it is in every shared link and in the listener's stored position. The app's
+  own addresses (`src/addresses.ts` `RESERVED`) are refused.
 - `title`: the story's title, equal to its story file's.
 - `told`: `YYYY-MM-DD`, or `YYYY-<spring|summer|autumn|winter>`.
 - `published`: the day the story was published, or `null`. The public build
@@ -165,7 +167,7 @@ no animation.
 
 ## making.json
 
-The page on how a story becomes a film, `#kuidas-film`, linked from a story's
+The page on how a story becomes a film, `making-of/`, linked from a story's
 end and the list. Optional: without it nothing links there. `demo/making.json`
 is a small whole example. The page's heading and the films at its end are the
 app's; the rest is `sections`, a non-empty list, each of any of these and at
@@ -180,6 +182,10 @@ least one besides `heading`:
 | `link` | An https `href` and its `text`. |
 
 Every text is `{ "et": "…", "en": "…" }`, both non-empty.
+
+A share picture passes `checkShareJpeg`: a JPEG of 1200 by 630, at most 300 KB,
+of one image with its JFIF header at most, so no metadata. Only the public build
+reads it, and names it in the head of the story's page.
 
 A still and a making-of picture pass `checkWideWebp`: 1280 by 720, at most
 200 KB, one `VP8 ` or `VP8L` chunk as a story's raster picture. The build

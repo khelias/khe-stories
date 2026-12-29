@@ -40,7 +40,7 @@ for (const build of ['public', 'family'] as const) {
 
     await page.goto(home);
     await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-    await saveStory(page, `${home}#${story.route}`);
+    await saveStory(page, `${home}${story.route}/`);
     await page.evaluate((name) => caches.open(name), OTHER_APP_CACHE);
     const before = await workerState(page);
     expect(before?.caches.filter(isShellCache)).toHaveLength(1);

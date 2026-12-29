@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { parseCatalog } from '../src/content.ts';
-import { audioCacheName, isShellCache, LIST_HASH } from '../src/offline-names.ts';
+import { audioCacheName, isShellCache } from '../src/offline-names.ts';
 import { buildE2e, E2E_OUT, PUBLIC_CONTENT } from './build.ts';
-import { saveStory } from './save.ts';
+import { openControlled, saveStory } from './save.ts';
 
 const catalog = parseCatalog(JSON.parse(readFileSync('demo/catalog.json', 'utf8')));
 const [long, short] = catalog.stories.filter((story) => story.audio !== null);
@@ -24,29 +24,22 @@ function demoWithoutLong(): string {
   return content;
 }
 
-/** The page under its service worker, with nothing started. */
-async function openControlled(page: Page, path = '/stories/'): Promise<void> {
-  await page.goto(path);
-  await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
-  await expect(page.locator('.story-card')).toHaveCount(catalog.stories.length);
-}
-
 test('the library renders offline after a reload', async ({ page, context }) => {
   await openControlled(page);
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('.story-card')).toHaveCount(catalog.stories.length);
-  await page.goto(`/stories/#${short.route}`);
+  await page.goto(`/stories/${short.route}/`);
   await expect(page.locator('[data-story-text] p').first()).toBeVisible();
 });
 
 test('a saved story plays offline and seeks to 60 s', async ({ page, context }) => {
   await openControlled(page);
-  await saveStory(page, `/stories/#${long.route}`);
-  await page.goto(`/stories/${LIST_HASH}`);
-  await expect(page.locator(`.story-card[href="#${long.route}"] [data-card-saved]`)).toBeVisible();
+  await saveStory(page, `/stories/${long.route}/`);
+  await page.goto(`/stories/all/`);
+  await expect(page.locator(`.story-card[href$="/${long.route}/"] [data-card-saved]`)).toBeVisible();
   await context.setOffline(true);
-  await page.reload();
+  await page.goto(`/stories/${long.route}/`);
   await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
   await expect(page.locator('audio')).toHaveAttribute('src', `/stories/saved/${longSha}.m4a`);
   const state = await page.evaluate(async () => {
@@ -72,7 +65,7 @@ test('a saved story plays offline and seeks to 60 s', async ({ page, context }) 
 
 test('a Range request to a saved story answers 206 with 100 bytes', async ({ page }) => {
   await openControlled(page);
-  await saveStory(page, `/stories/#${long.route}`);
+  await saveStory(page, `/stories/${long.route}/`);
   const answer = await page.evaluate(async (sha) => {
     const response = await fetch(`/stories/saved/${sha}.m4a`, { headers: { Range: 'bytes=100-199' } });
     return { status: response.status, range: response.headers.get('content-range'), length: (await response.arrayBuffer()).byteLength };
@@ -83,15 +76,15 @@ test('a Range request to a saved story answers 206 with 100 bytes', async ({ pag
 });
 
 test('unsaved audio does not go through the service worker', async ({ page }) => {
-  await openControlled(page, `/stories/${LIST_HASH}`);
+  await openControlled(page, `/stories/all/`);
   const audio = page.waitForResponse((response) => response.url().includes(`/stories/audio/${short.audio ?? ''}.m4a`));
-  await page.locator(`.story-card[href="#${short.route}"]`).click();
+  await page.locator(`.story-card[href$="/${short.route}/"]`).click();
   expect((await audio).fromServiceWorker()).toBe(false);
 });
 
 test('an update without a story removes its text and saved audio', async ({ page }) => {
   await openControlled(page);
-  await saveStory(page, `/stories/#${long.route}`);
+  await saveStory(page, `/stories/${long.route}/`);
   const before = await page.evaluate(() => caches.keys());
   const content = demoWithoutLong();
   try {

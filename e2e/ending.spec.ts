@@ -28,8 +28,8 @@ async function listenToTheEnd(page: Page): Promise<void> {
 
 test('under the text stands the next story, wrapping to the first, with its film first', async ({ page }) => {
   await prepared(page);
-  await page.goto(`${FAMILY_URL}/#koik-jutud`);
-  await page.locator(`.cards a[href="#${second.route}"]`).click();
+  await page.goto(`${FAMILY_URL}/all/`);
+  await page.locator(`.cards a[href$="/${second.route}/"]`).click();
   await expect(ending(page).locator('h3')).toHaveText(filmed.title);
   await expect(ending(page).locator('.wide-picture img')).toHaveAttribute('src', /still-siil-otsis-und-/);
   await expect(ending(page).locator('.actions > :visible')).toHaveText(['Vaata filmi', /^Kuula/]);
@@ -40,7 +40,7 @@ test('under the text stands the next story, wrapping to the first, with its film
 
   // It takes this story's place: closing goes back to where the first was opened.
   await ending(page).locator('.action-listen').click();
-  await expect(page).toHaveURL(new RegExp(`#${filmed.route}$`));
+  await expect(page).toHaveURL(new RegExp(`/${filmed.route}/(\\?lang=et)?$`));
   await expect(body(page)).toHaveAttribute('data-playing', '');
   await expect(page.locator('.dock-play')).toBeFocused();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -50,7 +50,7 @@ test('under the text stands the next story, wrapping to the first, with its film
 
 test('a reading that ends with none to follow gives way to the story\'s end', async ({ page }) => {
   await prepared(page);
-  await page.goto(`${FAMILY_URL}/#${filmed.route}`);
+  await page.goto(`${FAMILY_URL}/${filmed.route}/`);
   await listenToTheEnd(page);
   await expect(body(page)).not.toHaveAttribute('data-listening');
   await expect(ending(page).locator('h3')).toBeInViewport();
@@ -61,8 +61,8 @@ test('a reading that ends with none to follow gives way to the story\'s end', as
 test('a reading that ends behind another view leaves that view where it is', async ({ page }) => {
   await prepared(page);
   await page.setViewportSize({ width: 390, height: 500 });
-  await page.goto(`${FAMILY_URL}/#koik-jutud`);
-  await page.locator(`.cards a[href="#${filmed.route}"]`).click();
+  await page.goto(`${FAMILY_URL}/all/`);
+  await page.locator(`.cards a[href$="/${filmed.route}/"]`).click();
   await page.locator('[data-story-play]').click();
   await page.locator('[data-whole-button]').click();
   await expect(body(page)).toHaveAttribute('data-whole-text', '');
@@ -79,7 +79,7 @@ test('a reading that ends behind another view leaves that view where it is', asy
 
 test('under the dim the screen stays dark, until a tap lifts it', async ({ page }) => {
   await prepared(page, { count: 1, dim: true });
-  await page.goto(`${FAMILY_URL}/#${filmed.route}`);
+  await page.goto(`${FAMILY_URL}/${filmed.route}/`);
   await listenToTheEnd(page);
   await expect(page.locator('[data-dim]')).toBeVisible();
   await expect(body(page)).toHaveAttribute('data-listening', '');
@@ -97,14 +97,14 @@ test('the sleep counter passes over a story marked alone, which a tap still reac
     writeFileSync(file, JSON.stringify(catalog));
     buildE2e(FAMILY_CONTENT, 'family');
     await prepared(page, { count: 2, dim: true });
-    await page.goto(`${FAMILY_URL}/#${filmed.route}`);
+    await page.goto(`${FAMILY_URL}/${filmed.route}/`);
     await expect(ending(page).locator('h3')).toHaveText(second.title);
     // No other story has a reading, so nothing follows.
     await listenToTheEnd(page);
     await expect(page.locator('[data-dim]')).toBeVisible();
     await page.locator('[data-dim]').click();
     await expect(body(page)).not.toHaveAttribute('data-listening');
-    await expect(page).toHaveURL(new RegExp(`#${filmed.route}$`));
+    await expect(page).toHaveURL(new RegExp(`/${filmed.route}/(\\?lang=et)?$`));
   } finally {
     writeFileSync(file, before);
     buildE2e(FAMILY_CONTENT, 'family');

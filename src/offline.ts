@@ -16,11 +16,15 @@ export interface OfflineStore {
   readonly hold: () => void;
 }
 
-export async function startOffline(base: string, build: string): Promise<OfflineStore> {
+/** The worker is registered when `quiet` resolves, since its install fetches every story's text and
+ *  pictures, or when the listener saves a story, which needs it. */
+export async function startOffline(base: string, build: string, quiet: Promise<void>): Promise<OfflineStore> {
   const saved = new Set<string>();
   const cacheName = audioCacheName(build);
   let available = typeof caches !== 'undefined' && 'serviceWorker' in navigator;
   let held = false;
+  let needed = (): void => undefined;
+  const asked = new Promise<void>((resolve) => { needed = resolve; });
   if (available) {
     try {
       const cache = await caches.open(cacheName);
@@ -32,13 +36,14 @@ export async function startOffline(base: string, build: string): Promise<Offline
       // No Cache Storage (a private window, say): nothing is saved and nothing can be.
       available = false;
     }
-    if (available && import.meta.env.PROD) register(base, () => held);
+    if (available && import.meta.env.PROD) void Promise.race([quiet, asked]).then(() => { register(base, () => held); });
   }
   return {
     available,
     isSaved: (sha) => saved.has(sha),
     playsSaved: (sha) => saved.has(sha) && Boolean(navigator.serviceWorker?.controller),
     async save(sha) {
+      needed();
       const url = audioUrl(base, sha);
       const response = await fetch(url, { credentials: 'include', redirect: 'error' });
       if (!keepable(response) || response.status !== 200) throw new Error(`${url} answered ${String(response.status)}`);
@@ -58,7 +63,8 @@ export async function startOffline(base: string, build: string): Promise<Offline
 
 // A new worker takes over at once while this page has played nothing, and otherwise waits
 // until the page closes. The page needs no reload under it: navigations are network first,
-// the texts are fetched at start, and saved audio keeps its cache across versions.
+// the texts and the path's pictures are fetched from the old cache before it goes (path.ts), and
+// saved audio keeps its cache across versions.
 function register(base: string, held: () => boolean): void {
   const takeOver = (worker: ServiceWorker | null) => {
     if (worker && !held()) worker.postMessage({ type: 'skip-waiting' });

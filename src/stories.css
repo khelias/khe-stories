@@ -2475,6 +2475,53 @@ body.stories-page[data-view="making"] {
   }
 }
 
+/* A page made four times larger: the sentence and the buttons, and nothing over them. */
+@media (max-width: 479px) and (max-height: 330px) {
+  body.stories-page {
+    --dock-space: 64px;
+  }
+
+  [data-listening] .story {
+    --stage-left: 0px;
+  }
+
+  [data-listening] :is(.story-picture, .story .story-moon, .dock-times, .dock-ai) {
+    display: none;
+  }
+
+  [data-listening] .story-bar-title {
+    padding-left: 0;
+  }
+
+  [data-listening] .story-line {
+    top: calc(var(--bar-top) + 44px);
+    place-items: safe center;
+    overflow-y: auto;
+    padding: 0 16px;
+    font-size: 17px;
+    line-height: 1.25;
+  }
+
+  [data-listening] .dock,
+  [data-listening][data-whole-text] .dock {
+    height: var(--dock-space);
+    padding: 0 16px;
+  }
+
+  [data-listening][data-whole-text] .dock {
+    background: #050820;
+  }
+
+  .dock-controls {
+    margin: 0;
+  }
+
+  .dock-play {
+    width: 44px;
+    height: 44px;
+  }
+}
+
 /* Desktop: the library at 1080px, four covers a row;
    the listening view in two columns, picture and controls left, text right. */
 @media (min-width: 960px) {

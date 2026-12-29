@@ -6,9 +6,10 @@ import { pictureImage, pictureUrl } from './art.ts';
 import type { BuiltStory } from './content.ts';
 import type { CopyKey } from './copy.ts';
 import { make } from './dom.ts';
-import { LIST_HASH, MAKING_HASH } from './offline-names.ts';
+import { storyPath, viewPath } from './addresses.ts';
 
 export interface EndingOptions {
+  readonly base: string;
   readonly text: (key: CopyKey) => string;
   readonly labels: (route: string) => Labels;
   /** Whether this build has the page on how a film is made. */
@@ -40,14 +41,14 @@ export function wideImage(story: BuiltStory): HTMLImageElement {
   return image;
 }
 
-function link(hash: string, key: CopyKey): HTMLAnchorElement {
+function link(address: string, key: CopyKey): HTMLAnchorElement {
   const node = make('a');
-  node.href = hash;
+  node.href = address;
   node.dataset.i18n = key;
   return node;
 }
 
-export function startEnding(root: HTMLElement, { text, labels, making, watch, start }: EndingOptions): Ending {
+export function startEnding(root: HTMLElement, { base, text, labels, making, watch, start }: EndingOptions): Ending {
   const label = make('h2');
   label.id = 'ending-title';
   label.tabIndex = -1;
@@ -58,8 +59,8 @@ export function startEnding(root: HTMLElement, { text, labels, making, watch, st
   const actions = createActions(text, make('a'));
   const next = make('div', 'ending-next', label, picture, title, actions.box);
   const links = make('p', 'ending-links');
-  if (making) links.append(link(MAKING_HASH, 'making'));
-  links.append(link(LIST_HASH, 'pathList'));
+  if (making) links.append(link(base + viewPath('making'), 'making'));
+  links.append(link(base + viewPath('library'), 'pathList'));
   root.append(next, links);
 
   let offered: BuiltStory | null = null;
@@ -78,7 +79,7 @@ export function startEnding(root: HTMLElement, { text, labels, making, watch, st
       if (!story) return;
       picture.replaceChildren(wideImage(story));
       title.textContent = story.title;
-      actions.listen.href = `#${story.route}`;
+      actions.listen.href = base + storyPath(story.route);
       showLabels();
     },
     showLabels,
