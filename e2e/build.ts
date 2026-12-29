@@ -9,7 +9,7 @@ export const FAMILY_URL = `http://127.0.0.1:${String(FAMILY_PORT)}`;
 /** The invented film id the first story has in both builds' e2e runs. */
 export const FILM = 'demo-film_1';
 
-/** The builds' content in the e2e runs: the demo with a film and the Higgs voice for its first story, the family's with `e2e/compose.json` too. */
+/** The builds' content in the e2e runs: the demo with a film, its still and the Higgs voice for its first story, the family's with `e2e/compose.json` too. */
 export const PUBLIC_CONTENT = 'output/e2e/public-content';
 export const FAMILY_CONTENT = 'output/e2e/family-content';
 

@@ -101,7 +101,7 @@ test('the list has its own address, and closing a story goes back to where it wa
   await expect(view(page)).toHaveAttribute('data-view', 'compose');
   await page.locator('.compose [data-story-close]').click();
   await expect(view(page)).toHaveAttribute('data-view', 'library');
-  await page.locator('.library-back').click();
+  await page.locator('.library .library-back').click();
   await expect(view(page)).toHaveAttribute('data-view', 'path');
   await expect(title(page)).toHaveText(second.title);
 });
@@ -206,7 +206,7 @@ test('the path draws offline', async ({ page, context }) => {
   await context.setOffline(true);
   await page.reload();
   await expect(title(page)).toHaveText(newest.title);
-  const missing = await page.evaluate(() => Promise.all([...document.querySelectorAll<HTMLImageElement>('.path img')].map((image) => image.decode().then(() => 0, () => 1))));
+  const missing = await page.evaluate(() => Promise.all([...document.querySelectorAll<HTMLImageElement>('.path img:not([loading="lazy"])')].map((image) => image.decode().then(() => 0, () => 1))));
   expect(missing.reduce<number>((sum, each) => sum + each, 0)).toBe(0);
 });
 
@@ -233,7 +233,7 @@ test('the public path goes back to the story left unfinished, in the language it
   await page.locator(`.cards .story-card[href="#${first.route}"]`).click();
   await expect(view(page)).toHaveAttribute('data-view', 'story');
   await page.locator('.story-bar [data-story-close]').click();
-  await page.locator('.library-back').click();
+  await page.locator('.library .library-back').click();
   await expect(view(page)).toHaveAttribute('data-view', 'path');
   await expect(page).toHaveURL(/\?lang=en$/);
 });

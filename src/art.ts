@@ -2,10 +2,13 @@
 // scene. Always an <img>, never inline, so nothing in a file reaches the page.
 import fallback from './art/night.svg';
 
+/** A story's picture's address, or the fallback's. */
+export const pictureUrl = (picture: string | null): string => picture ?? fallback;
+
 export function pictureImage(picture: string | null, loading: 'eager' | 'lazy' = 'eager'): HTMLImageElement {
   const image = document.createElement('img');
   image.loading = loading;
-  image.src = picture ?? fallback;
+  image.src = pictureUrl(picture);
   image.alt = '';
   image.decoding = 'async';
   return image;

@@ -1,12 +1,14 @@
-import { copyFileSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { buildE2e, buildKit, FAMILY_CONTENT, FILM, PUBLIC_CONTENT } from './build.ts';
 
 export default function globalSetup(): void {
   const catalog = JSON.parse(readFileSync('demo/catalog.json', 'utf8')) as { stories: object[] };
-  catalog.stories = catalog.stories.map((story, index) => (index === 0 ? { ...story, film: FILM, voice: 'higgs' } : story));
+  catalog.stories = catalog.stories.map((story, index) => (index === 0 ? { ...story, film: FILM, still: 'siil.webp', voice: 'higgs' } : story));
   for (const content of [PUBLIC_CONTENT, FAMILY_CONTENT]) {
     rmSync(content, { recursive: true, force: true });
     cpSync('demo', content, { recursive: true });
+    mkdirSync(`${content}/stills`);
+    copyFileSync('demo/making/siil.webp', `${content}/stills/siil.webp`);
     writeFileSync(`${content}/catalog.json`, JSON.stringify(catalog));
   }
   copyFileSync('e2e/compose.json', `${FAMILY_CONTENT}/compose.json`);

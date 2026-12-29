@@ -2,9 +2,11 @@
 // a place beside a path, the walker goes where the finger scrolls, and a story new to this
 // phone waits on the stage at the end. One view over the same stories as the list: what it
 // shows comes from the catalog, and `path.json` holds only its pictures (docs/content.md).
-import { pictureImage } from './art.ts';
+import { createActions, isPlainClick, type Labels } from './actions.ts';
+import { pictureImage, pictureUrl } from './art.ts';
 import type { BuiltStory, PathArea, PathPlace, StoryPath } from './content.ts';
 import type { CopyKey } from './copy.ts';
+import { make } from './dom.ts';
 import { litPath, moonPhase, phaseName } from './moon.ts';
 import { storage } from './storage.ts';
 
@@ -55,10 +57,12 @@ export interface PathOptions {
   readonly listHash: string;
   /** The story last left unfinished, and when, in milliseconds. */
   readonly unfinished: () => { readonly route: string; readonly at: number } | null;
-  /** The button's words for a story: its action, and how long. */
-  readonly labels: (route: string) => { readonly action: string; readonly length: string };
+  /** The words of the button that reads a story: its action, and how long. */
+  readonly labels: (route: string) => Labels;
   /** Starts a story inside the tap; its link then opens the page. */
   readonly start: (route: string) => void;
+  /** Opens a story's film over the path. */
+  readonly watch: (route: string) => void;
 }
 
 export interface PathView {
@@ -69,13 +73,6 @@ export interface PathView {
   readonly showLabels: () => void;
   /** A story was opened, here or elsewhere: it is new no longer, and the walker will stand by it when the path is next shown. */
   readonly opened: (route: string) => void;
-}
-
-function make<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, ...children: Node[]): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  node.className = className;
-  node.append(...children);
-  return node;
 }
 
 export function startPath(root: HTMLElement, options: PathOptions): PathView {
@@ -146,17 +143,31 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
   says.lang = 'et';
   const title = make('h1', 'path-title');
   title.setAttribute('aria-live', 'polite');
-  const action = make('a', 'pill path-action');
-  const actionLabel = make('span', '');
-  const actionLength = make('small', '');
-  action.append(actionLabel, actionLength);
+  const actions = createActions(text);
+  const action = actions.listen;
+  action.classList.add('path-action');
   const language = make('p', 'path-language');
   const list = make('a', 'path-list');
   list.href = listHash;
   list.dataset.i18n = 'pathList';
-  const place = make('div', 'path-here', title, action, language);
+  const place = make('div', 'path-here', title, actions.box, language);
   const sheet = make('div', 'path-sheet', place, list);
-  root.append(world, walk, moonButton, says, sheet);
+  const tagline = make('p', 'path-tagline');
+  tagline.dataset.i18n = 'tagline';
+  // Where the next place is off the screen, its story looks in at the edge, and a tap walks there.
+  const peeks = ([-1, 1] as const).map((by) => {
+    const button = make('button', `path-peek path-peek-${by < 0 ? 'before' : 'after'}`);
+    button.type = 'button';
+    button.addEventListener('click', () => { goTo(here + by); });
+    const image = make('img');
+    // Not fetched where the screen shows no peeks.
+    image.loading = 'lazy';
+    image.alt = '';
+    button.append(image);
+    return { by, button, image };
+  });
+  sheet.append(...peeks.map(({ button }) => button));
+  root.append(tagline, world, walk, moonButton, says, sheet);
 
   let width = 0;
   let height = 0;
@@ -221,6 +232,8 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
       moonX += (width / 2 + (index * step - x) + rest.x * height - moonX) * pull;
       moonY += (rest.y * height - moonY) * pull;
     });
+    // Clear of the line under the name, on a low screen too.
+    moonY = Math.max(moonY, headerBottom + 10 + size / 2);
     move(moon, moonX - size / 2, moonY - size / 2);
     move(moonButton, moonX - 28, moonY - 28);
 
@@ -279,15 +292,25 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     title.lang = closed ? document.documentElement.lang : 'et';
     title.textContent = closed ? text('pathNew') : (story?.title ?? '');
     action.classList.toggle('is-new', closed);
-    const { action: does, length } = story && !closed ? options.labels(story.route) : { action: text(closed ? 'pathOpen' : 'composeLink'), length: '' };
+    if (story && !closed) actions.show(story, options.labels(story.route));
+    else actions.showOne(text(closed ? 'pathOpen' : 'composeLink'));
     action.href = story ? `#${story.route}` : (composeHash ?? listHash);
     action.setAttribute('role', closed ? 'button' : 'link');
-    actionLabel.textContent = does;
-    actionLength.textContent = length;
-    actionLength.hidden = !length;
     // Empty in Estonian: the English page says before Play that the story is not in English.
-    language.textContent = length ? text('pathLanguage') : '';
+    language.textContent = story?.audio && !closed ? text('pathLanguage') : '';
     language.hidden = !language.textContent;
+    for (const { by, button, image } of peeks) {
+      const beside = stops[here + by]?.story ?? null;
+      if (!beside && document.activeElement === button) action.focus({ preventScroll: true });
+      button.hidden = beside === null;
+      if (!beside) continue;
+      // The new story keeps its secret: its curtain looks in, not its picture.
+      const secret = beside === waiting && !curtainOpen;
+      const picture = secret ? path.curtain : pictureUrl(beside.picture);
+      if (image.getAttribute('src') !== picture) image.src = picture;
+      button.lang = secret ? document.documentElement.lang : 'et';
+      button.setAttribute('aria-label', secret ? text('pathNew') : beside.title);
+    }
   }
 
   action.addEventListener('click', (event) => {
@@ -300,8 +323,9 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
       showHere(true);
       return;
     }
-    if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) options.start(story.route);
+    if (isPlainClick(event)) options.start(story.route);
   });
+  actions.watch.addEventListener('click', () => { if (named) options.watch(named.route); });
 
   /** Walks to a place at the walker's own pace; a finger on the path takes over at once. */
   function goTo(index: number): void {
@@ -445,6 +469,8 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     width = root.clientWidth;
     height = root.clientHeight;
     step = path.step * height;
+    // The middle 8 of a place's 10 parts are its own; nearer than that, nothing of the next one shows.
+    root.toggleAttribute('data-narrow', width / 2 < step - pictureWidth * height * 0.4);
     root.style.setProperty('--h', `${String(height)}px`);
     for (const strip of strips) {
       strip.element.style.width = `${String(Math.ceil(width + strip.width * height))}px`;
@@ -470,8 +496,10 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
   // The public build's header is taller than the family's, and its line for a visitor may wrap.
   const header = document.querySelector<HTMLElement>('.site-header, .app-header');
   if (header) {
+    const name = header.querySelector('[data-i18n="appName"]');
     new ResizeObserver(() => {
       if (!header.offsetHeight) return;
+      if (name) root.style.setProperty('--name-left', `${String(name.getBoundingClientRect().left)}px`);
       headerBottom = header.offsetTop + header.offsetHeight;
       document.body.style.setProperty('--header-bottom', `${String(headerBottom)}px`);
       if (shown) {

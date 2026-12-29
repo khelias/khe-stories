@@ -143,13 +143,28 @@ describe('adding the stories', () => {
     }
   });
 
-  it('gives the worker every file of the build but its own, the catalog and robots.txt', () => {
+  it('gives the worker every file of the build but its own, the catalog, robots.txt and the making-of pictures', () => {
     for (const out of Object.values(outputs)) {
       const { precache, audio } = shellOf(out);
       const written = files(out).map((file) => relative(out, file).replaceAll('\\', '/'));
-      expect([...precache].sort()).toEqual(['', ...written.filter((file) => !['index.html', 'sw.js', 'catalog.json', 'robots.txt'].includes(file))].sort());
+      expect(written.filter((file) => file.startsWith('assets/making-'))).toHaveLength(3);
+      expect([...precache].sort()).toEqual(['', ...written.filter((file) => !['index.html', 'sw.js', 'catalog.json', 'robots.txt'].includes(file) && !file.startsWith('assets/making-'))].sort());
       expect(audio.length).toBeGreaterThan(0);
     }
+  });
+
+  it('ships a film\'s still for the network alone, and no making-of page without its file', () => {
+    const dir = content();
+    const catalog = JSON.parse(readFileSync(join(dir, 'catalog.json'), 'utf8')) as { stories: object[] };
+    Object.assign(catalog.stories[0] ?? {}, { film: 'demo-film_1', still: 'siil.webp' });
+    writeFileSync(join(dir, 'catalog.json'), JSON.stringify(catalog));
+    cpSync(join(dir, 'making'), join(dir, 'stills'), { recursive: true });
+    rmSync(join(dir, 'making.json'));
+    const out = buildInto('public', dir);
+    const wide = files(out).map((file) => relative(join(out, 'assets'), file)).filter((file) => /^(still|making)-/.test(file));
+    expect(wide).toEqual([expect.stringMatching(/^still-siil-otsis-und-[0-9a-f]{10}\.webp$/)]);
+    expect(shellOf(out).precache.join()).not.toContain('still-');
+    expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('"making":null');
   });
 
   it('makes the same build twice, and a new version from a changed text', () => {

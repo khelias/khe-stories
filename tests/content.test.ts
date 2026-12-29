@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ART_MAX_BYTES, checkArt, checkWebp, ContentError, parseCatalog, parseCompose, parseStory, storiesFor, WEBP_MAX_BYTES, type CatalogEntry } from '../src/content.ts';
+import { ART_MAX_BYTES, checkArt, checkWebp, checkWideWebp, ContentError, parseCatalog, parseCompose, parseMaking, parseStory, storiesFor, WEBP_MAX_BYTES, WIDE_MAX_BYTES, type CatalogEntry } from '../src/content.ts';
 
 const SHA = 'a'.repeat(64);
 const entry = (overrides: Partial<CatalogEntry> = {}) => ({
@@ -13,6 +13,8 @@ const entry = (overrides: Partial<CatalogEntry> = {}) => ({
   audio: SHA,
   author: null,
   film: null,
+  still: null,
+  alone: false,
   voice: null,
   ...overrides,
 });
@@ -66,6 +68,18 @@ describe('parseCatalog', () => {
 
   it.each(['', 'https://youtu.be/aBc-_123456', 'aBc-_12345', 'aBc-_12345"'])('rejects the film %j', (film) => {
     expect(() => parseCatalog({ stories: [entry({ film })] })).toThrow(/film/);
+  });
+
+  it('reads a still only of a film, and none and not alone in a story without the fields', () => {
+    const film = 'aBc-_123456';
+    expect(parseCatalog({ stories: [entry({ film, still: 'siil.webp', alone: true })] }).stories[0]).toMatchObject({ still: 'siil.webp', alone: true });
+    const without: Record<string, unknown> = { ...entry() };
+    delete without.still;
+    delete without.alone;
+    expect(parseCatalog({ stories: [without] }).stories[0]).toMatchObject({ still: null, alone: false });
+    expect(() => parseCatalog({ stories: [entry({ still: 'siil.webp' })] })).toThrow(/without a film/);
+    for (const still of ['siil.svg', '../siil.webp', '']) expect(() => parseCatalog({ stories: [entry({ film, still })] })).toThrow(/still/);
+    expect(() => parseCatalog({ stories: [{ ...entry(), alone: 'yes' }] })).toThrow(/alone/);
   });
 
   it('reads a voice, and none as the reader\'s own', () => {
@@ -204,6 +218,28 @@ describe('parseCompose', () => {
   });
 });
 
+describe('parseMaking', () => {
+  const words = { et: 'Siil', en: 'Hedgehog' };
+  const picture = { picture: 'siil.webp', alt: words };
+
+  it('reads the demo page', () => {
+    const { sections } = parseMaking(JSON.parse(readFileSync('demo/making.json', 'utf8')));
+    expect(sections.map(({ pictures, rows }) => [pictures.length, rows.length])).toEqual([[1, 0], [0, 0], [2, 0], [0, 2]]);
+    expect(sections[0]).toMatchObject({ heading: null, link: null });
+  });
+
+  it.each([
+    ['no sections', { sections: [] }],
+    ['an empty section', { sections: [{ heading: words }] }],
+    ['words in one language', { sections: [{ paragraphs: [{ et: 'Siil' }] }] }],
+    ['a picture without its alt', { sections: [{ pictures: [{ picture: 'siil.webp' }] }] }],
+    ['a picture outside its folder', { sections: [{ pictures: [{ ...picture, picture: '../siil.webp' }] }] }],
+    ['a link that is not https', { sections: [{ link: { href: 'javascript:alert(1)', text: words } }] }],
+  ])('rejects %s', (_, value) => {
+    expect(() => parseMaking(value)).toThrow(ContentError);
+  });
+});
+
 /** A RIFF WEBP file of one chunk, with the header fields set and the rest zero. */
 function webp(chunk: 'VP8 ' | 'VP8L' | 'VP8X', width: number, height: number, payload = 64): Uint8Array {
   const bytes = new Uint8Array(20 + payload);
@@ -249,5 +285,14 @@ describe('checkWebp', () => {
     ['a file over the limit', webp('VP8 ', 600, 800, WEBP_MAX_BYTES)],
   ])('fails %s', (_, bytes) => {
     expect(() => { checkWebp(bytes, 'bad'); }).toThrow(ContentError);
+  });
+});
+
+describe('checkWideWebp', () => {
+  it('passes 1280x720 and nothing else, up to its size', () => {
+    expect(() => { checkWideWebp(webp('VP8 ', 1280, 720), 'wide'); }).not.toThrow();
+    expect(() => { checkWideWebp(webp('VP8 ', 600, 800), 'cover'); }).toThrow(/600x800/);
+    expect(() => { checkWideWebp(webp('VP8 ', 1280, 720, WIDE_MAX_BYTES), 'big'); }).toThrow(/bytes/);
+    expect(() => { checkWideWebp(webp('VP8X', 1280, 720), 'extended'); }).toThrow(ContentError);
   });
 });
