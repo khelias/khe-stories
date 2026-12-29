@@ -1,7 +1,7 @@
 {
   "name": "Unejänku",
   "short_name": "Unejänku",
-  "description": "Unejutud jänkuperest, ette loetud.",
+  "description": "Etteloetud unejutud jänkuperest.",
   "lang": "et",
   "id": "/",
   "start_url": "/",
