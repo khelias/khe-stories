@@ -47,6 +47,7 @@
 
 .site-footer {
   --khe-footer-focus: var(--room-text);
+  --khe-footer-code-bg: rgb(255 255 255 / 0.1);
 }
 
 *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }

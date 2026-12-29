@@ -14,6 +14,7 @@ import { emptyBlock } from './content.ts';
 const PUBLIC_URL = `https://khe.ee${BUILDS.public.base}`;
 // Cloudflare Web Analytics' site token, public by design: the beacon sends it from every page.
 const ANALYTICS_TOKEN = '58734ed4ae1e4b4e8a8f8f7d50ff74f2';
+const CODE_URL = 'https://github.com/khelias/khe-stories';
 export const MARKERS = ['stories-head', 'site-view', 'site-header', 'library-note', 'site-footer', 'stories-content'] as const;
 
 const et = (key: CopyKey): string => COPY.et[key];
@@ -64,6 +65,7 @@ function header(base: string, indent: string): string {
     rooms: { current: 'stories', locale: 'et' },
     context: { title: et('appName') },
     product: { root: base },
+    code: { href: CODE_URL },
     locales: [
       { code: 'et', label: 'ET' },
       { code: 'en', label: 'EN' },
@@ -125,8 +127,8 @@ function footer(build: BuildName, indent: string): string {
   const html = renderSiteFooter({
     label: et('footerLinksLabel'),
     home: { label: 'KHE.ee', href: links.home('et'), attrs: { 'data-link': 'home' } },
+    code: { label: et('codeLink'), href: CODE_URL, attrs: { 'data-i18n': 'codeLink' } },
     links: [
-      { label: 'GitHub', href: 'https://github.com/khelias', icon: 'github' },
       { label: 'LinkedIn', href: 'https://www.linkedin.com/in/kaido-henrik-elias/', icon: 'linkedin' },
       { label: et('privacyLink'), href: links.privacy('et'), attrs: { 'data-link': 'privacy', 'data-i18n': 'privacyLink' } },
     ],

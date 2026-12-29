@@ -226,6 +226,13 @@ describe('the public build', () => {
     expect(html()).not.toContain('class="app-header"');
   });
 
+  it("links the app's own code from the header, the menu and the footer, and not the profile (estate ADR-035 point 6)", () => {
+    for (const part of ['site-header__code', 'site-header__menu-code', 'site-footer__code']) {
+      expect(count(html(), new RegExp(`<a class="${part}" href="https://github\\.com/khelias/khe-stories"`, 'g'))).toBe(1);
+    }
+    expect(html()).not.toContain('href="https://github.com/khelias"');
+  });
+
   it('loads the consent banner from the origin root', () => {
     expect(html()).toMatch(/<script\s+async src="\/assets\/analytics-consent\.js" data-analytics-token="[0-9a-f]+"/);
   });
