@@ -576,6 +576,17 @@ body[data-offline] [data-watch] {
     display: none;
   }
 
+  /* With room to spare: a system's own font may be wider. */
+  .path-sheet {
+    padding-inline: 12px;
+  }
+
+  :lang(en) .pill.action {
+    gap: 6px;
+    padding: 0 9px;
+    font-size: 14px;
+  }
+
   /* Above the buttons, which take the whole width here. */
   .path-peek {
     top: -18%;

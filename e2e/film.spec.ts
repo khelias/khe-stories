@@ -114,7 +114,9 @@ for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 664]] a
     // The place with the longest words: a film, and a reading left halfway.
     await page.locator('.path-walk').press('Home');
     await expect(front(page)).toHaveCount(2);
-    await page.evaluate(() => { const words = document.querySelector('.action-listen span'); if (words) words.textContent = 'Continue listening'; document.querySelector('.action-listen small')?.classList.add('is-spare'); });
+    await page.evaluate(() => { const words = document.querySelector('.path .action-listen span'); if (words) words.textContent = 'Continue listening'; document.querySelector('.path .action-listen small')?.classList.add('is-spare'); });
+    // As wide as a phone's own font; a bare Linux falls back to a much wider one.
+    await page.addStyleTag({ content: '.pill.action { font-family: Arial, "Liberation Sans" !important; }' });
     const tops = await front(page).evaluateAll((buttons) => buttons.map((button) => Math.round(button.getBoundingClientRect().top)));
     expect(tops[0]).toBe(tops[1]);
     const list = await page.locator('.path-list').boundingBox();
