@@ -2,10 +2,10 @@
 
 [![CI](https://github.com/khelias/khe-stories/actions/workflows/ci.yml/badge.svg)](https://github.com/khelias/khe-stories/actions/workflows/ci.yml)
 
-**Unejänku** ("Sleepy Bunny"), the app the KHE family's bedtime stories are
-read in: a moonlit path of stories, some of them animated films, each read aloud
-in Estonian with its text beside the audio, where listening resumes where it
-stopped and a story kept on the phone plays offline. A page tells how a story
+**Unejänku** ("Sleepy Bunny") is the app the KHE family's bedtime stories are
+read in. It is a moonlit path of stories, some of them animated films, each read
+aloud in Estonian with its text beside the audio. Listening resumes where it
+stopped, and a story kept on the phone plays offline. A page tells how a story
 becomes a film. The stories chosen for publishing are live at
 [khe.ee/stories](https://khe.ee/stories/).
 
