@@ -1,6 +1,6 @@
 # ADR-003: The app opens on a path of stories, drawn from pictures in the content
 
-- **Status:** Accepted (2026-12-23, first for the family build only; amended the same day: both builds, one front page; 2026-12-29: the film first, a story's end and the making-of page)
+- **Status:** Accepted (2026-12-23, first for the family build only; amended the same day: both builds, one front page; 2026-12-29: the film first, a story's end and the making-of page; what follows a film and what is seen)
 - **Related:** [ADR-001](001-unejanku-app.md) (two builds, one content contract), [ADR-002](002-a-request-service-beside-the-app.md) (`compose.json`, the family-only file), [estate ADR-031](https://github.com/khelias/khe-architecture/blob/main/decisions/031-stories-public-app-private-stories-audio-outside-git.md) (points 10-13: pictures are the content repo's), [estate ADR-035](https://github.com/khelias/khe-architecture/blob/main/decisions/035-family-shell-and-design-check-with-its-exceptions.md) (points 10 and 12: the room's own look, the family build's own header)
 
 ## Context
@@ -40,6 +40,12 @@ what they and their parent wanted to go on with.
    marks `alone` is never started by the sleep counter, only by a tap.
 9. **How a film is made is a page of the content**, `making.json`, as the path
    is: its words and pictures are the private repo's, the app draws them.
+10. **A film's end offers the next film**, round to the first, and starts
+    nothing itself: at bedtime a tap decides. The player says it has ended
+    through its own messages; YouTube's script is not loaded for it.
+11. **What was watched or heard to its end is marked, in this browser only.**
+    Nothing is hidden or moved for it, and a film's mark outlives a later
+    reading.
 
 ## Alternatives considered
 

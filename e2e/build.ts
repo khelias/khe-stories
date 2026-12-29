@@ -6,10 +6,11 @@ import type { BuildName } from '../src/content.ts';
 export const FAMILY_PORT = 4242;
 export const FAMILY_URL = `http://127.0.0.1:${String(FAMILY_PORT)}`;
 
-/** The invented film id the first story has in both builds' e2e runs. */
+/** The invented film ids of the first two stories in both builds' e2e runs. */
 export const FILM = 'demo-film_1';
+export const NEXT_FILM = 'demo-film_2';
 
-/** The builds' content in the e2e runs: the demo with a film, its still and the Higgs voice for its first story, the family's with `e2e/compose.json` too. */
+/** The builds' content in the e2e runs: the demo with a film for its first two stories, a still and the Higgs voice for the first, the family's with `e2e/compose.json` too. */
 export const PUBLIC_CONTENT = 'output/e2e/public-content';
 export const FAMILY_CONTENT = 'output/e2e/family-content';
 

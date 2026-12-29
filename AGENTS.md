@@ -40,9 +40,14 @@ worker deciding by URL). The content contract is
   and `checkWebp` for the raster ones.
 - `src/film.ts` - a story's film from YouTube: the dialog whose player loads
   when it is opened, and `data-offline` on the body, which hides every button
-  that opens one (`data-watch`).
-- `src/actions.ts` - "Vaata filmi" and "Kuula" side by side, on the path and at
-  a story's end.
+  that opens one (`data-watch`). It listens to the player's own messages
+  (`enablejsapi`, without YouTube's script) for the film's end.
+- `src/film-end.ts` - what takes the player's place then: the next film, and
+  the same one again.
+- `src/seen.ts` - which stories were watched or heard to their end,
+  `unejanku:v1:seen`. A new key joins khe-sites' privacy page.
+- `src/actions.ts` - "Vaata filmi" and "Kuula" side by side, on the path, a
+  story's page and at its end.
 - `src/ending.ts` - what stands under a story's text: the next story, the
   making-of page, the list. `stories.ts` `ended` brings it on the screen.
 - `src/making.ts` - the page on how a film is made, `#kuidas-film`, from the

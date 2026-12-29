@@ -109,6 +109,8 @@ const pushable = () => 'serviceWorker' in navigator && 'PushManager' in window &
 export interface ComposeView {
   /** Labels that are not plain `data-i18n` text, after a language switch. */
   readonly showLabels: () => void;
+  /** The view was left: a recording stops, and what was said is kept for coming back. */
+  readonly left: () => void;
 }
 
 export function startCompose(compose: Compose, text: (key: CopyKey) => string): ComposeView {
@@ -286,6 +288,11 @@ export function startCompose(compose: Compose, text: (key: CopyKey) => string): 
     }
     delete errors.send;
     navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+      // Allowed only after the view was left.
+      if (window.location.hash !== COMPOSE_HASH) {
+        stream.getTracks().forEach((track) => { track.stop(); });
+        return;
+      }
       const type = ['audio/mp4', 'audio/webm'].find((each) => MediaRecorder.isTypeSupported(each));
       const media = new MediaRecorder(stream, type ? { mimeType: type } : {});
       const parts: Blob[] = [];
@@ -370,5 +377,5 @@ export function startCompose(compose: Compose, text: (key: CopyKey) => string): 
   window.addEventListener('hashchange', opened);
   opened();
   show();
-  return { showLabels: show };
+  return { showLabels: show, left: stopRecording };
 }
