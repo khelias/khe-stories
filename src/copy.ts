@@ -116,6 +116,7 @@ const et = {
   headerHomeLanding: 'KHE avaleht',
   footerLinksLabel: 'Lehe lingid',
   footer: 'Töötab koduserveris Eestis',
+  codeLink: 'Kood GitHubis',
   privacyLink: 'Privaatsus',
 };
 
@@ -231,6 +232,7 @@ const en: Record<CopyKey, string> = {
   headerHomeLanding: 'KHE home',
   footerLinksLabel: 'Page links',
   footer: 'Runs on a home server in Estonia',
+  codeLink: 'Code on GitHub',
   privacyLink: 'Privacy',
 };
 

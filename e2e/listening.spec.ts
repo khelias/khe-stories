@@ -186,13 +186,15 @@ test('the family build switches its language with its own header buttons', async
   await expect(page.locator('.app-footer [data-link="privacy"]')).toHaveAttribute('href', 'https://khe.ee/privacy?lang=en');
 });
 
-test('the public build keeps its bunny and name in both languages, and says it holds a few of the stories', async ({ page }) => {
+test('the public build keeps its bunny and name in both languages, names its code link, and says it holds a few of the stories', async ({ page }) => {
   await page.goto(`/stories/${LIST_HASH}`);
   const title = page.locator('.site-header__title');
-  for (const [lang, name, note] of [['et', 'Unejänku', 'Siin on mõned jutud kogust, ülejäänud jäävad perele. Perele'], ['en', 'Sleepy Bunny', 'These are a few stories from the collection; the rest stay with the family. For family']] as const) {
+  for (const [lang, name, code, note] of [['et', 'Unejänku', 'Kood GitHubis', 'Siin on mõned jutud kogust, ülejäänud jäävad perele. Perele'], ['en', 'Sleepy Bunny', 'Code on GitHub', 'These are a few stories from the collection; the rest stay with the family. For family']] as const) {
     await page.locator(`.site-header [data-lang-option="${lang}"]`).click();
     await expect(title).toHaveText(name);
     await expect(title.locator('.site-header__logo')).toHaveCSS('background-image', /^url\(/);
+    await expect(page.locator('.site-header__menu-code')).toHaveText(code);
+    await expect(page.locator('.site-footer__code')).toHaveText(code);
     await expect(page.locator('.library-note')).toHaveText(note);
     await expect(page.locator('.library-note a')).toHaveAttribute('href', `https://stories.khe.ee/?lang=${lang}`);
   }
