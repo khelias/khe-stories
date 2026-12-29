@@ -185,7 +185,9 @@ export function startStories({ base, stories: entries, text, offline, compose, q
   const told = byTold(ordered);
   const items: Item[] = ordered.map((entry) => ({ ...renderCard(entry, base, text), entry, text: null }));
   // Every text ahead of a tap, a few KB each, but not ahead of what was asked for.
-  const textOf = (item: Item, priority: RequestPriority = 'auto') => (item.text ??= loadText(item.entry, priority));
+  // A failed load is forgotten, so that the next opening asks again.
+  const textOf = (item: Item, priority: RequestPriority = 'auto') =>
+    (item.text ??= loadText(item.entry, priority).catch((error: unknown) => { item.text = null; throw error; }));
   void quiet.then(() => { items.forEach((item) => { void textOf(item, 'low').catch(() => {}); }); });
   const itemOf = (route: string) => items.find((item) => item.entry.route === route);
   const has = ({ view, route }: Place) => (view === 'story' ? itemOf(route) !== undefined : view === 'compose' ? compose !== null : view === 'making' ? making !== null : true);
@@ -578,10 +580,36 @@ export function startStories({ base, stories: entries, text, offline, compose, q
     showTime();
   }
 
+  let textFailed = false;
+  function showTextOf(item: Item): void {
+    textFailed = false;
+    textOf(item).then(
+      (story) => { showText(item, story); },
+      () => {
+        if (open !== item) return;
+        textFailed = true;
+        const failed = document.createElement('p');
+        failed.className = 'story-text-failed';
+        failed.textContent = text('textFailed');
+        textBox.replaceChildren(failed);
+        const words = document.createElement('span');
+        words.textContent = text('textFailed');
+        lineBox.replaceChildren(words);
+      },
+    );
+  }
+
   // Synchronous, so a tap or a story's end that opens a story can start it in the same task
   // (iOS). A chained story starts from its beginning, not where it was left.
   function openStory(item: Item, chained = false): void {
-    if (item === open) return;
+    if (item === open) {
+      if (textFailed) {
+        textBox.replaceChildren();
+        lineBox.replaceChildren();
+        showTextOf(item);
+      }
+      return;
+    }
     remember();
     open = item;
     audio.pause();
@@ -602,19 +630,7 @@ export function startStories({ base, stories: entries, text, offline, compose, q
     lines = [];
     line = -1;
     lineBox.replaceChildren();
-    textOf(item).then(
-      (story) => { showText(item, story); },
-      () => {
-        if (open !== item) return;
-        const failed = document.createElement('p');
-        failed.className = 'story-text-failed';
-        failed.textContent = text('textFailed');
-        textBox.replaceChildren(failed);
-        const words = document.createElement('span');
-        words.textContent = text('textFailed');
-        lineBox.replaceChildren(words);
-      },
-    );
+    showTextOf(item);
     body.removeAttribute('data-started');
     body.removeAttribute('data-playing');
     if (!chained) {
