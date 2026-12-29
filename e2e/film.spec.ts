@@ -3,8 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { parseCatalog } from '../src/content.ts';
 import { FAMILY_URL, FILM } from './build.ts';
 
-const [filmed, other] = parseCatalog(JSON.parse(readFileSync('demo/catalog.json', 'utf8'))).stories;
-if (!filmed || !other) throw new Error('the demo needs two stories');
+const [filmed, other, unfilmed] = parseCatalog(JSON.parse(readFileSync('demo/catalog.json', 'utf8'))).stories;
+if (!filmed || !other || !unfilmed) throw new Error('the demo needs three stories');
 
 test('a story\'s film loads from YouTube only when it is opened, and is gone when closed', async ({ page }) => {
   const asked: string[] = [];
@@ -14,7 +14,7 @@ test('a story\'s film loads from YouTube only when it is opened, and is gone whe
   });
   await page.goto(`${FAMILY_URL}/#koik-jutud`);
   await page.locator(`a[href="#${filmed.route}"]:visible`).first().click();
-  const open = page.locator('.film-button');
+  const open = page.locator('[data-story-actions] .action-watch');
   await expect(open).toHaveText('Vaata filmi');
   expect(asked).toEqual([]);
 
@@ -22,7 +22,7 @@ test('a story\'s film loads from YouTube only when it is opened, and is gone whe
   const player = page.locator('[data-film] iframe');
   await expect(player).toBeVisible();
   await expect(player).toHaveAttribute('title', filmed.title);
-  expect(asked).toEqual([`https://www.youtube-nocookie.com/embed/${FILM}?autoplay=1&playsinline=1&rel=0`]);
+  expect(asked).toEqual([`https://www.youtube-nocookie.com/embed/${FILM}?autoplay=1&playsinline=1&rel=0&enablejsapi=1&origin=${encodeURIComponent(FAMILY_URL)}`]);
   await page.locator('[data-film-close]').click();
   await expect(player).toHaveCount(0);
 
@@ -46,13 +46,13 @@ test('the listening view has the film too, and the reading stops for it', async 
 });
 
 test('the public build has the film and the voice\'s credit too, a story without them neither', async ({ page }) => {
-  await page.goto(`/stories/#${other.route}`);
-  await expect(page.locator('[data-view="story"] #story-title')).toHaveText(other.title);
-  await expect(page.locator('[data-film-open]:visible')).toHaveCount(0);
+  await page.goto(`/stories/#${unfilmed.route}`);
+  await expect(page.locator('[data-view="story"] #story-title')).toHaveText(unfilmed.title);
+  await expect(page.locator('[data-film-open]:visible, [data-story-actions] .action-watch:visible')).toHaveCount(0);
   await expect(page.locator('[data-story-higgs]')).toBeHidden();
   await page.goto(`/stories/#${filmed.route}`);
   await expect(page.locator('[data-view="story"] #story-title')).toHaveText(filmed.title);
-  await expect(page.locator('.film-button')).toBeVisible();
+  await expect(page.locator('[data-story-actions] .action-watch')).toBeVisible();
   await expect(page.locator('[data-story-higgs]')).toHaveText('Boson AI\'s Higgs Audio');
 });
 
@@ -104,7 +104,7 @@ test('without the network no button opens a film, and "Kuula" stands first', asy
   await expect(page.locator('.story-film-button')).toBeHidden();
   await page.evaluate(() => { document.body.removeAttribute('data-listening'); });
   await context.setOffline(false);
-  await expect(page.locator('.film-button')).toBeVisible();
+  await expect(page.locator('[data-story-actions] .action-watch')).toBeVisible();
 });
 
 for (const [width, height] of [[320, 568], [360, 640], [375, 667], [390, 664]] as const) {

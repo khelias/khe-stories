@@ -4,6 +4,7 @@ import { parseCatalog } from '../src/content.ts';
 import { LIST_HASH } from '../src/offline-names.ts';
 import { positionKey } from '../src/resume.ts';
 import { SLEEP_KEY } from '../src/sleep.ts';
+import { muted, seek } from './audio.ts';
 import { FAMILY_URL } from './build.ts';
 
 const catalog = parseCatalog(JSON.parse(readFileSync('demo/catalog.json', 'utf8')));
@@ -12,27 +13,10 @@ const [first, second] = withAudio;
 const textOnly = catalog.stories.find((story) => story.audio === null);
 if (!first || !second || !textOnly) throw new Error('the demo needs two stories with audio and one without');
 
-/** Mutes the page's audio so a test can play it. */
-async function muted(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => { const audio = document.querySelector('audio'); if (audio) audio.muted = true; });
-  });
-}
-
 const playing = (page: Page) => page.evaluate(() => {
   const audio = document.querySelector('audio');
   return { paused: audio?.paused ?? true, time: audio?.currentTime ?? 0 };
 });
-
-/** Jumps to a second before the end, so `ended` comes soon. */
-async function nearEnd(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const audio = document.querySelector('audio');
-    if (!audio) throw new Error('no audio');
-    if (!Number.isFinite(audio.duration)) await new Promise((resolve) => audio.addEventListener('loadedmetadata', resolve, { once: true }));
-    audio.currentTime = audio.duration - 1;
-  });
-}
 
 test('playing a story turns its page into the listening view, and pausing keeps it', async ({ page }) => {
   await muted(page);
@@ -164,12 +148,12 @@ test('with the count at two, the next story plays from its start, and the one af
   await page.goto(`/stories/#${first.route}`);
   await page.locator('[data-story-play]').click();
   await expect(page.locator('body')).toHaveAttribute('data-playing', '');
-  await nearEnd(page);
+  await seek(page, 1);
   await expect(page).toHaveURL(new RegExp(`#${second.route}$`), { timeout: 10_000 });
   await expect(page.locator('#story-title')).toHaveText(second.title);
   await expect.poll(async () => (await playing(page)).paused).toBe(false);
   expect((await playing(page)).time).toBeLessThan(5);
-  await nearEnd(page);
+  await seek(page, 1);
   await expect(page.locator('body')).not.toHaveAttribute('data-playing', { timeout: 10_000 });
   await page.waitForTimeout(500);
   await expect(page.locator('#story-title')).toHaveText(second.title);

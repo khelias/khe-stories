@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { parseCatalog } from '../src/content.ts';
 import { positionKey } from '../src/resume.ts';
 import { SLEEP_KEY } from '../src/sleep.ts';
+import { muted, seek } from './audio.ts';
 import { FAMILY_URL } from './build.ts';
 
 // The demo in the order it was told: two stories with a reading, one without, and a child's.
@@ -11,26 +12,10 @@ const [first, second, , newest] = catalog.stories;
 if (!first?.audio || !second?.audio || !newest) throw new Error('the demo needs two stories with audio first, and four in all');
 const KNOWN = 'unejanku:v1:known';
 
-async function muted(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => { const audio = document.querySelector('audio'); if (audio) audio.muted = true; });
-  });
-}
-
 /** What this phone has known before: every story but these. */
 async function knowsAllBut(page: Page, ...routes: string[]): Promise<void> {
   const known = catalog.stories.map(({ route }) => route).filter((route) => !routes.includes(route));
   await page.addInitScript(({ key, value }) => { if (!localStorage.getItem(key)) localStorage.setItem(key, value); }, { key: KNOWN, value: JSON.stringify(known) });
-}
-
-/** Goes to the last second of the story that plays. */
-async function toItsEnd(page: Page): Promise<void> {
-  await page.evaluate(async () => {
-    const audio = document.querySelector('audio');
-    if (!audio) throw new Error('no audio');
-    if (!Number.isFinite(audio.duration)) await new Promise((resolve) => audio.addEventListener('loadedmetadata', resolve, { once: true }));
-    audio.currentTime = audio.duration - 1;
-  });
 }
 
 const title = (page: Page) => page.locator('.path-title');
@@ -150,7 +135,7 @@ test('a new story played by the sleep counter is new no longer, and closes to it
   await page.goto(`${FAMILY_URL}/#${first.route}`);
   await page.locator('[data-story-play]').click();
   await expect(view(page)).toHaveAttribute('data-playing', '');
-  await toItsEnd(page);
+  await seek(page, 1);
   await expect(page).toHaveURL(new RegExp(`#${second.route}$`), { timeout: 10_000 });
   await page.locator('.story-bar [data-story-close]').click();
   await expect(title(page)).toHaveText(second.title);
@@ -168,7 +153,7 @@ test('of two new stories the newest reading waits, and the sleep counter goes on
   await page.goto(`${FAMILY_URL}/#${second.route}`);
   await page.locator('[data-story-play]').click();
   await expect(view(page)).toHaveAttribute('data-playing', '');
-  await toItsEnd(page);
+  await seek(page, 1);
   await expect(page).toHaveURL(new RegExp(`#${first.route}$`), { timeout: 10_000 });
 });
 
@@ -196,7 +181,7 @@ test('with the count at two, the newest reading goes on with the path\'s first s
   await page.goto(`${FAMILY_URL}/#${second.route}`);
   await page.locator('[data-story-play]').click();
   await expect(view(page)).toHaveAttribute('data-playing', '');
-  await toItsEnd(page);
+  await seek(page, 1);
   await expect(page).toHaveURL(new RegExp(`#${first.route}$`), { timeout: 10_000 });
 });
 

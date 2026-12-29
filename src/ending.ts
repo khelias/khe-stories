@@ -55,7 +55,7 @@ export function startEnding(root: HTMLElement, { text, labels, making, watch, st
   const picture = make('div', 'wide-picture');
   const title = make('h3');
   title.lang = 'et';
-  const actions = createActions(text);
+  const actions = createActions(text, make('a'));
   const next = make('div', 'ending-next', label, picture, title, actions.box);
   const links = make('p', 'ending-links');
   if (making) links.append(link(MAKING_HASH, 'making'));
