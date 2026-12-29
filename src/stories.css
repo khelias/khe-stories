@@ -68,6 +68,8 @@ body.stories-page {
   --dock-space: calc(11.75rem + max(20px, env(safe-area-inset-bottom)));
   /* What the sentence needs above the player: four lines of it. */
   --line-space: 8.5rem;
+  /* The line under the name on the path. */
+  --tagline: 1.25rem;
   background: var(--night);
   color: var(--label);
   font-family: var(--system);
@@ -135,7 +137,13 @@ body[data-view="story"][data-listening]:not([data-whole-text])::before {
   position: relative;
 }
 
-/* One view at a time: the library, the compose view (family build), or the open story. */
+/* One view at a time: the library, the compose view (family build), the page on how a film is
+   made, or the open story. */
+[data-view="making"] .story,
+[data-view="making"] .library,
+[data-view="making"] .compose,
+[data-view="making"] .library-sky,
+body:not([data-view="making"]) .making,
 [data-view="library"] .story,
 [data-view="compose"] .story,
 [data-view="story"] .library,
@@ -348,10 +356,27 @@ body:not([data-view="path"]) .path {
   border-radius: 50%;
 }
 
+/* Straight under the name in the header, at its left edge. */
+/* On the body, where path.ts sets the header's height. */
+body {
+  --under-name: calc(var(--header-bottom, 64px) + var(--tagline) + 8px);
+}
+
+.path-tagline {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--header-bottom, 64px) - 10px);
+  left: var(--name-left, var(--edge));
+  color: #c9d1f2;
+  font-size: 15px;
+  line-height: 1.3;
+  pointer-events: none;
+}
+
 .path-says {
   position: absolute;
   left: 50%;
-  top: calc(var(--header-bottom, 64px) + 8px);
+  top: var(--under-name);
   width: max-content;
   max-width: 86vw;
   padding: 10px 16px;
@@ -377,31 +402,54 @@ body:not([data-view="path"]) .path {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* In the middle; what does not fit on a low screen goes up, not off the bottom. */
+  justify-content: flex-end;
   gap: clamp(2px, 0.8vh, 8px);
   padding: 0 max(20px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   text-align: center;
   pointer-events: none;
 }
 
-.path-sheet a {
+.path-sheet :is(a, button) {
   pointer-events: auto;
 }
 
-/* While khe.ee's consent banner (khe-sites analytics-consent.js) stands at the bottom, the
-   link to the list stays clear above it. */
-@media (min-height: 501px) {
-  body:has(.khe-analytics-consent) .path-sheet {
-    gap: 0;
-    padding-bottom: calc(76px + env(safe-area-inset-bottom));
-  }
+/* The next story on either side, looking in at the edge of a screen that holds one place. */
+.path-peek {
+  position: absolute;
+  top: 6%;
+  width: 68px;
+  height: 68px;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgb(255 240 204 / 0.55), 0 6px 18px rgb(6 10 34 / 0.6);
+}
 
-  body:has(.khe-analytics-consent) .path-here {
-    gap: 8px;
-  }
+.path:not([data-narrow]) .path-peek {
+  display: none;
+}
+
+.path-peek-before {
+  left: -22px;
+}
+
+.path-peek-after {
+  right: -22px;
+}
+
+.path-peek img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 82%;
 }
 
 .path-here {
+  /* Over a neighbour's picture, so that the buttons keep their taps. */
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -413,7 +461,7 @@ body:not([data-view="path"]) .path {
   opacity: 0;
 }
 
-.path-here.is-changing a {
+.path-here.is-changing :is(a, button) {
   pointer-events: none;
 }
 
@@ -428,28 +476,126 @@ body:not([data-view="path"]) .path {
   text-wrap: balance;
 }
 
-.path .path-action {
+/* Clear of the neighbours at the edges. */
+.path[data-narrow] .path-title {
+  max-width: min(13em, 100vw - 112px);
+}
+
+/* "Vaata filmi" and "Kuula" (actions.ts): the first of them that shows is the bright one. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.path .actions {
+  justify-content: center;
+}
+
+.pill.action {
+  gap: 9px;
   height: 54px;
-  padding: 0 26px;
+  padding: 0 22px;
   border-radius: 27px;
   background: #fff0cc;
   color: #1c2354;
   font-size: 18px;
+  font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
   transition: transform 0.12s ease-out;
 }
 
-.path .path-action:active {
+.action:active {
   transform: scale(0.96);
 }
 
-.path-action small {
-  font-size: 15px;
-  font-weight: 600;
-  opacity: 0.72;
+body:not([data-offline]) .action-watch:not([hidden]) + .pill.action-listen {
+  background: rgb(20 28 78 / 0.72);
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.38);
+  color: #fff;
 }
 
-.path .path-action.is-new {
+body:not([data-offline]) .action-watch:not([hidden]) + .action-listen .is-spare,
+.action-listen:not([data-listens]) .icon-listen {
+  display: none;
+}
+
+.action .icon-listen {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.action small {
+  font-size: 15px;
+  opacity: 0.78;
+}
+
+/* A film needs the network (film.ts). */
+body[data-offline] [data-watch] {
+  display: none;
+}
+
+/* Side by side on a phone too. */
+@media (max-width: 429px) {
+  .actions {
+    gap: 8px;
+  }
+
+  .pill.action {
+    padding: 0 17px;
+    font-size: 17px;
+  }
+
+  /* The English words are longer. */
+  :lang(en) .pill.action {
+    padding: 0 11px;
+    font-size: 15px;
+  }
+
+  :lang(en) .action .icon-listen {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .pill.action {
+    padding: 0 11px;
+    font-size: 15px;
+  }
+
+  .action small {
+    font-size: 13px;
+  }
+
+  .action .icon-listen {
+    display: none;
+  }
+
+  /* With room to spare: a system's own font may be wider. */
+  .path-sheet {
+    padding-inline: 12px;
+  }
+
+  :lang(en) .pill.action {
+    gap: 6px;
+    padding: 0 9px;
+    font-size: 14px;
+  }
+
+  /* Above the buttons, which take the whole width here. */
+  .path-peek {
+    top: -18%;
+    width: 52px;
+    height: 52px;
+  }
+}
+
+.path .pill.path-action.is-new {
   background: #b8385a;
   color: #fff;
 }
@@ -458,6 +604,10 @@ body:not([data-view="path"]) .path {
   margin: 6px 0 0;
   color: #b9c3ee;
   font-size: 14px;
+}
+
+.path-list {
+  margin-bottom: auto;
 }
 
 .path-list,
@@ -494,8 +644,46 @@ body:not([data-view="path"]) .path {
 
 /* On the path the mini player goes above it, clear of the place's own button. */
 [data-view="path"] .mini {
-  top: calc(var(--header-bottom, 64px) + 8px);
+  top: var(--under-name);
   bottom: auto;
+}
+
+/* khe.ee's statistics question (khe-sites analytics-consent.js) opens at the foot of the screen,
+   where this app has its buttons. Here it is asked on the path only, in one row under the name. */
+body .khe-analytics-consent {
+  top: var(--under-name);
+  bottom: auto;
+}
+
+body:not([data-view="path"]) .khe-analytics-consent {
+  display: none;
+}
+
+[data-view="path"]:has(.khe-analytics-consent) .mini,
+body:has(.khe-analytics-consent) .path-says {
+  top: calc(var(--under-name) + 62px);
+}
+
+/* khe-sites breaks it into two rows here. */
+@media (max-width: 359px) {
+  body .khe-analytics-consent {
+    flex-wrap: nowrap;
+    width: max-content;
+    padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  body .khe-analytics-consent a {
+    flex-basis: auto;
+    margin: 0 0.25rem 0 0;
+  }
+
+  body .khe-analytics-consent button {
+    flex: none;
+    min-width: 0;
+    padding: 0 0.625rem;
+  }
 }
 
 /* The family build's own header (estate ADR-035 point 12). */
@@ -1304,7 +1492,7 @@ body[data-playing] .icon-pause {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 26px 0 64px;
+  padding: 26px 0 44px;
 }
 
 .story-text p {
@@ -1318,6 +1506,221 @@ body[data-playing] .icon-pause {
 
 .story-text-failed {
   color: var(--label-2);
+}
+
+/* What stands under the text (ending.ts). */
+.ending {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding-bottom: max(56px, env(safe-area-inset-bottom));
+}
+
+.ending-next {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ending h2 {
+  color: #c9d1f2;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ending h3 {
+  font-family: var(--title);
+  font-size: 27px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+}
+
+.ending-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.ending-links a,
+.library-making,
+.making-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: #ffe3a3;
+  font-size: 17px;
+}
+
+.library-making {
+  margin: 24px 4px 0;
+}
+
+[data-listening] .ending {
+  display: none;
+}
+
+/* A frame of a film, or a cover in its place. */
+.wide-picture {
+  display: block;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+  border-radius: 18px;
+  background: var(--art);
+}
+
+.wide-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.wide-picture .is-cover {
+  object-position: 50% 82%;
+}
+
+/* The page on how a story becomes a film (making.ts). */
+.making {
+  --side: max(22px, env(safe-area-inset-left), env(safe-area-inset-right));
+  position: relative;
+  max-width: var(--column);
+  margin: 0 auto;
+  padding: 0 var(--side) 24px;
+}
+
+body.stories-page[data-view="making"] {
+  background: var(--ground);
+}
+
+.making h1,
+.making h2,
+.making dt,
+.making-film-title {
+  font-family: var(--title);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.making h1 {
+  margin: 4px 0 22px;
+  font-size: 40px;
+  line-height: 1.04;
+}
+
+.making h2 {
+  font-size: 29px;
+  line-height: 1.12;
+}
+
+.making p,
+.making dd {
+  color: rgb(255 255 255 / 0.88);
+  font-family: var(--title);
+  font-size: 19.5px;
+  line-height: 1.55;
+}
+
+.making-body {
+  display: flex;
+  flex-direction: column;
+  gap: 52px;
+}
+
+.making-part {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.making-words {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 640px;
+}
+
+.making-pictures {
+  display: grid;
+  gap: 18px;
+}
+
+.making figcaption {
+  margin-top: 10px;
+  color: #c9d1f2;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.making-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 800px;
+}
+
+.making-rows > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.making dt {
+  font-size: 21px;
+  line-height: 1.45;
+}
+
+.making-link {
+  align-self: flex-start;
+}
+
+.making-film-list {
+  display: grid;
+  gap: 30px;
+}
+
+.making-film {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.making-film .wide-picture {
+  width: 100%;
+}
+
+.making-film-title {
+  font-size: 22px;
+  line-height: 1.2;
+}
+
+/* On a phone one picture alone goes from edge to edge. */
+@media (max-width: 599px) {
+  .making-pictures:not(.is-many) {
+    margin: 0 calc(-1 * var(--side));
+  }
+
+  .making-pictures:not(.is-many) .wide-picture {
+    border-radius: 0;
+  }
+
+  .making-pictures:not(.is-many) figcaption {
+    padding: 0 var(--side);
+  }
+}
+
+@media (min-width: 600px) {
+  .making-pictures.is-many {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  .making-film-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px 24px;
+  }
 }
 
 /* The listening view: the same page once the story plays. The picture is a stage, sharp,
@@ -1856,17 +2259,6 @@ body[data-playing] .icon-pause {
     text-align: center;
   }
 
-  body:has(.khe-analytics-consent) .path-sheet {
-    height: 33%;
-    justify-content: flex-start;
-  }
-
-  body:has(.khe-analytics-consent) .path-list {
-    position: absolute;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    left: max(20px, env(safe-area-inset-left));
-  }
-
   [data-listening] .story {
     --stage-left: 40vw;
   }
@@ -2020,12 +2412,13 @@ body[data-playing] .icon-pause {
   .story-main {
     display: grid;
     grid-template-columns: 440px minmax(0, 1fr);
-    gap: 110px;
+    gap: 0 110px;
     max-width: 1180px;
     padding: 0 40px;
   }
 
   .story-side {
+    grid-row: 1 / span 2;
     position: sticky;
     top: 0;
     height: 100vh;
@@ -2069,7 +2462,58 @@ body[data-playing] .icon-pause {
   }
 
   .story-text {
-    padding: 120px 0 96px;
+    padding: 120px 0 0;
+  }
+
+  .ending {
+    grid-column: 2;
+    max-width: 640px;
+    padding: 56px 0 96px;
+  }
+
+  .ending h3 {
+    font-size: 32px;
+  }
+
+  .making h1 {
+    margin: 20px 0 40px;
+    font-size: 68px;
+  }
+
+  .making h2 {
+    font-size: 38px;
+  }
+
+  .making p,
+  .making dd {
+    font-size: 21px;
+  }
+
+  .making-body {
+    gap: 96px;
+  }
+
+  .making-part {
+    gap: 36px;
+  }
+
+  .making-rows > div {
+    flex-direction: row;
+    gap: 32px;
+  }
+
+  .making dt {
+    flex: none;
+    width: 120px;
+    font-size: 22px;
+  }
+
+  .making-film-list {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+
+  .making-film-title {
+    font-size: 21px;
   }
 
   .story-text p {

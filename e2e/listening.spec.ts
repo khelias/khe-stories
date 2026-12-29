@@ -82,7 +82,7 @@ test('a keyboard goes on where the new view begins', async ({ page }) => {
   await expect(page.locator('body')).not.toHaveAttribute('data-playing');
   await page.locator('.story-back').press('Enter');
   await expect(heading('series-title')).toBeFocused();
-  await page.locator('.library-back').press('Enter');
+  await page.locator('.library .library-back').press('Enter');
   const go = page.locator('.path-action');
   await expect(go).toBeFocused();
   await go.press('Enter');

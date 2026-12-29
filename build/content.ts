@@ -3,7 +3,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { buildPath, checkArt, checkPathWebp, checkWebp, ContentError, parseCatalog, parseCompose, parsePath, parseStory, storiesFor, type BuildName, type Catalog, type CatalogEntry, type Compose, type PageContent, type Story, type StoryPath } from '../src/content.ts';
+import { buildMaking, buildPath, checkArt, checkPathWebp, checkWebp, checkWideWebp, ContentError, parseCatalog, parseCompose, parseMaking, parsePath, parseStory, storiesFor, type BuildName, type Catalog, type CatalogEntry, type Compose, type Making, type PageContent, type Story, type StoryPath } from '../src/content.ts';
 import { AUDIO_FILE, AUDIO_PREFIX, shaUnder } from '../src/offline-names.ts';
 
 interface LoadedStory {
@@ -15,6 +15,8 @@ interface LoadedStory {
   readonly file: string;
   /** The story's picture, checked, and where it is served; null draws the app's fallback. */
   readonly picture: Picture | null;
+  /** A frame of the story's film, checked; null without one. */
+  readonly still: Picture | null;
 }
 
 interface Picture {
@@ -31,6 +33,9 @@ export interface Content {
   /** The path the build opens on, with its pictures' addresses under the base. */
   readonly path: StoryPath;
   readonly pathPictures: readonly Picture[];
+  /** How a film is made, with its pictures' addresses; null without `making.json`. */
+  readonly making: Making | null;
+  readonly makingPictures: readonly Picture[];
 }
 
 const hashOf = (source: string | Uint8Array) => createHash('sha256').update(source).digest('hex').slice(0, 10);
@@ -54,15 +59,41 @@ function readArt(dir: string, name: string): Picture {
   return { body, type: PICTURE_TYPES[extension], file: `assets/${name.slice(0, dot)}-${hashOf(body)}.${extension}` };
 }
 
+/** A picture of `folder`, checked, and served as `<prefix><name>-<hash>.webp`. */
+function readWebp(dir: string, folder: string, name: string, prefix: string, check: (bytes: Uint8Array, where: string) => void): Picture {
+  const body = readBytes(join(dir, folder, name));
+  check(body, `${folder}/${name}`);
+  return { body, type: PICTURE_TYPES.webp, file: `assets/${prefix}-${hashOf(body)}.webp` };
+}
+
+const stem = (name: string) => name.slice(0, name.lastIndexOf('.'));
+
+/** Reads each picture once, however often it is named; `address` gives where it is served. */
+function pictureShelf(base: string, read: (name: string) => Picture): { address: (name: string) => string; all: () => Picture[] } {
+  const pictures = new Map<string, Picture>();
+  return {
+    address(name) {
+      const picture = pictures.get(name) ?? read(name);
+      pictures.set(name, picture);
+      return `${base}${picture.file}`;
+    },
+    all: () => [...pictures.values()],
+  };
+}
+
 const readJson = (path: string) => JSON.parse(readText(path)) as unknown;
 
+/** The large pictures of films and their making, which the worker leaves to the network: the
+ *  page shows its text without them. */
+export const onlinePictures = ({ stories, makingPictures }: Content): Picture[] => [...stories.flatMap(({ still }) => still ?? []), ...makingPictures];
+
 /** Every file the build writes for its stories, by path under the base, with its type. */
-export const servedFiles = ({ stories, pathPictures }: Content) => new Map<string, { type: string; body: string | Uint8Array }>([
-  ...stories.flatMap(({ file, json, picture }) => [
+export const servedFiles = (content: Content) => new Map<string, { type: string; body: string | Uint8Array }>([
+  ...content.stories.flatMap(({ file, json, picture }) => [
     [file, { type: 'application/json', body: json }] as const,
     ...(picture ? [[picture.file, picture] as const] : []),
   ]),
-  ...pathPictures.map((picture) => [picture.file, picture] as const),
+  ...[...content.pathPictures, ...onlinePictures(content)].map((picture) => [picture.file, picture] as const),
 ]);
 
 /** `compose.json` holds the family's names, so the public build fails rather than ship it. */
@@ -75,18 +106,18 @@ function readCompose(dir: string, build: BuildName): Compose | null {
 
 /** The path with places only for the stories the build holds, and the pictures it uses, each checked. */
 function readPath(dir: string, base: string, routes: ReadonlySet<string>): Pick<Content, 'path' | 'pathPictures'> {
-  const pictures = new Map<string, Picture>();
-  const path = buildPath(parsePath(readJson(join(dir, 'path.json'))), routes, (name) => {
-    let picture = pictures.get(name);
-    if (!picture) {
-      const body = readBytes(join(dir, 'path', name));
-      checkPathWebp(body, `path/${name}`);
-      picture = { body, type: PICTURE_TYPES.webp, file: `assets/path-${name.slice(0, name.lastIndexOf('.'))}-${hashOf(body)}.webp` };
-      pictures.set(name, picture);
-    }
-    return `${base}${picture.file}`;
-  });
-  return { path, pathPictures: [...pictures.values()] };
+  const pictures = pictureShelf(base, (name) => readWebp(dir, 'path', name, `path-${stem(name)}`, checkPathWebp));
+  const path = buildPath(parsePath(readJson(join(dir, 'path.json'))), routes, pictures.address);
+  return { path, pathPictures: pictures.all() };
+}
+
+/** The page on how a film is made, for either build whose content has it. */
+function readMaking(dir: string, base: string): Pick<Content, 'making' | 'makingPictures'> {
+  const file = join(dir, 'making.json');
+  if (!existsSync(file)) return { making: null, makingPictures: [] };
+  const pictures = pictureShelf(base, (name) => readWebp(dir, 'making', name, `making-${stem(name)}`, checkWideWebp));
+  const making = buildMaking(parseMaking(readJson(file)), pictures.address);
+  return { making, makingPictures: pictures.all() };
 }
 
 /** A content directory's stories for one build, every file checked. */
@@ -97,9 +128,10 @@ export function loadContent(dir: string, build: BuildName, base: string): Conten
     const story = parseStory(readJson(join(dir, 'stories', `${entry.route}.json`)), entry);
     const json = JSON.stringify(story);
     const picture = entry.art === null ? null : readArt(dir, entry.art);
-    return { entry, story, json, file: `assets/${entry.route}-${hashOf(json)}.json`, picture };
+    const still = entry.still === null ? null : readWebp(dir, 'stills', entry.still, `still-${entry.route}`, checkWideWebp);
+    return { entry, story, json, file: `assets/${entry.route}-${hashOf(json)}.json`, picture, still };
   });
-  return { catalog: { stories: stories.map(({ entry }) => entry) }, stories, compose, ...readPath(dir, base, new Set(stories.map(({ entry }) => entry.route))) };
+  return { catalog: { stories: stories.map(({ entry }) => entry) }, stories, compose, ...readPath(dir, base, new Set(stories.map(({ entry }) => entry.route))), ...readMaking(dir, base) };
 }
 
 /** Serves `audio/<sha256>.m4a` from the content directory with Range, as nginx does. */
@@ -147,12 +179,13 @@ export function builtFor(html: string): BuildName {
 }
 
 /** The page with its stories: each catalog entry with the URLs of its story JSON and its picture, the compose
- *  view's choices or null, and the path. */
-export function fillPage(html: string, { stories, compose, path }: Content, base: string): string {
+ *  view's choices or null, the path, and how a film is made or null. */
+export function fillPage(html: string, { stories, compose, path, making }: Content, base: string): string {
   const content: PageContent = {
-    stories: stories.map(({ entry, file, picture }) => ({ ...entry, data: `${base}${file}`, picture: picture && `${base}${picture.file}` })),
+    stories: stories.map(({ entry, file, picture, still }) => ({ ...entry, data: `${base}${file}`, picture: picture && `${base}${picture.file}`, stillPicture: still && `${base}${still.file}` })),
     compose,
     path,
+    making,
   };
   builtFor(html);
   // No `<` in the JSON, so nothing in a story ends the block.
