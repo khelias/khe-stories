@@ -2,11 +2,12 @@
 // a place beside a path, the walker goes where the finger scrolls, and a story new to this
 // phone waits on the stage at the end. One view over the same stories as the list: what it
 // shows comes from the catalog, and `path.json` holds only its pictures (docs/content.md).
-import { createActions, isPlainClick, type Labels } from './actions.ts';
+import { createActions, isPlainClick, seenMark, type Labels } from './actions.ts';
 import { pictureImage, pictureUrl } from './art.ts';
 import type { BuiltStory, PathArea, PathPlace, StoryPath } from './content.ts';
 import type { CopyKey } from './copy.ts';
 import { make } from './dom.ts';
+import type { Seen } from './seen.ts';
 import { litPath, moonPhase, phaseName } from './moon.ts';
 import { storage } from './storage.ts';
 
@@ -49,6 +50,8 @@ interface Stop {
 
 export interface PathOptions {
   readonly path: StoryPath;
+  /** Whether a story was watched or heard to its end on this phone. */
+  readonly seen: (route: string) => Seen | null;
   /** In the order they were told (`byTold`). */
   readonly stories: readonly BuiltStory[];
   readonly text: (key: CopyKey) => string;
@@ -143,14 +146,16 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
   says.lang = 'et';
   const title = make('h1', 'path-title');
   title.setAttribute('aria-live', 'polite');
-  const actions = createActions(text);
+  const actions = createActions(text, make('a'));
   const action = actions.listen;
   action.classList.add('path-action');
+  const seen = make('p', 'path-seen');
+  const showSeen = seenMark(seen, text);
   const language = make('p', 'path-language');
   const list = make('a', 'path-list');
   list.href = listHash;
   list.dataset.i18n = 'pathList';
-  const place = make('div', 'path-here', title, actions.box, language);
+  const place = make('div', 'path-here', title, seen, actions.box, language);
   const sheet = make('div', 'path-sheet', place, list);
   const tagline = make('p', 'path-tagline');
   tagline.dataset.i18n = 'tagline';
@@ -291,6 +296,7 @@ export function startPath(root: HTMLElement, options: PathOptions): PathView {
     title.hidden = story === null;
     title.lang = closed ? document.documentElement.lang : 'et';
     title.textContent = closed ? text('pathNew') : (story?.title ?? '');
+    showSeen(story && !closed ? options.seen(story.route) : null);
     action.classList.toggle('is-new', closed);
     if (story && !closed) actions.show(story, options.labels(story.route));
     else actions.showOne(text(closed ? 'pathOpen' : 'composeLink'));

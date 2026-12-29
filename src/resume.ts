@@ -7,6 +7,9 @@ const MIN_SECONDS = 10;
 /** Nearer the end than this, the story counts as heard and starts over. */
 const END_SECONDS = 20;
 
+/** Whether listening stopped so near the end that the story counts as heard. */
+export const nearEnd = (t: number, d: number) => d > 0 && t > d / 2 && t >= d - END_SECONDS;
+
 export interface Position {
   /** Seconds into the audio. */
   readonly t: number;

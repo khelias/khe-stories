@@ -18,7 +18,7 @@ const text = (key: CopyKey) => COPY[active][key];
 
 const [offline] = await Promise.all([startOffline(base, build), styled()]);
 const view = compose ? startCompose(compose, text) : null;
-const player = startStories({ base, stories, text, offline, composeHash: view ? COMPOSE_HASH : null, path, making, locale: () => active });
+const player = startStories({ base, stories, text, offline, composeHash: view ? COMPOSE_HASH : null, onComposeLeft: () => { view?.left(); }, path, making, locale: () => active });
 startLocale(siteLinks(build), (locale) => {
   active = locale;
   player.showLabels();

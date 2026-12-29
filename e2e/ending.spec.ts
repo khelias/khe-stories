@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { parseCatalog } from '../src/content.ts';
 import { SLEEP_KEY } from '../src/sleep.ts';
+import { muted, seek } from './audio.ts';
 import { FAMILY_CONTENT, FAMILY_URL, FILM, buildE2e } from './build.ts';
 
 const [filmed, second] = parseCatalog(JSON.parse(readFileSync('demo/catalog.json', 'utf8'))).stories;
@@ -10,28 +11,23 @@ if (!filmed?.audio || !second?.audio) throw new Error('the demo needs two storie
 const body = (page: Page) => page.locator('body');
 const ending = (page: Page) => page.locator('[data-ending]');
 
-async function muted(page: Page, sleep = { count: 1, dim: false }): Promise<void> {
+async function prepared(page: Page, sleep = { count: 1, dim: false }): Promise<void> {
   await page.route(/youtube/, (route) => route.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><title>player</title>' }));
   await page.addInitScript(({ key, value }) => {
     localStorage.setItem(key, value);
-    document.addEventListener('DOMContentLoaded', () => { const audio = document.querySelector('audio'); if (audio) audio.muted = true; });
   }, { key: SLEEP_KEY, value: JSON.stringify(sleep) });
+  await muted(page);
 }
 
 async function listenToTheEnd(page: Page): Promise<void> {
   await page.locator('[data-story-play]').click();
   await expect(body(page)).toHaveAttribute('data-listening', '');
-  await page.evaluate(async () => {
-    const audio = document.querySelector('audio');
-    if (!audio) throw new Error('no audio');
-    if (!Number.isFinite(audio.duration)) await new Promise((resolve) => audio.addEventListener('loadedmetadata', resolve, { once: true }));
-    audio.currentTime = audio.duration - 1;
-  });
+  await seek(page, 1);
   await page.waitForFunction(() => document.querySelector('audio')?.ended);
 }
 
 test('under the text stands the next story, wrapping to the first, with its film first', async ({ page }) => {
-  await muted(page);
+  await prepared(page);
   await page.goto(`${FAMILY_URL}/#koik-jutud`);
   await page.locator(`.cards a[href="#${second.route}"]`).click();
   await expect(ending(page).locator('h3')).toHaveText(filmed.title);
@@ -53,7 +49,7 @@ test('under the text stands the next story, wrapping to the first, with its film
 });
 
 test('a reading that ends with none to follow gives way to the story\'s end', async ({ page }) => {
-  await muted(page);
+  await prepared(page);
   await page.goto(`${FAMILY_URL}/#${filmed.route}`);
   await listenToTheEnd(page);
   await expect(body(page)).not.toHaveAttribute('data-listening');
@@ -63,7 +59,7 @@ test('a reading that ends with none to follow gives way to the story\'s end', as
 });
 
 test('a reading that ends behind another view leaves that view where it is', async ({ page }) => {
-  await muted(page);
+  await prepared(page);
   await page.setViewportSize({ width: 390, height: 500 });
   await page.goto(`${FAMILY_URL}/#koik-jutud`);
   await page.locator(`.cards a[href="#${filmed.route}"]`).click();
@@ -82,7 +78,7 @@ test('a reading that ends behind another view leaves that view where it is', asy
 });
 
 test('under the dim the screen stays dark, until a tap lifts it', async ({ page }) => {
-  await muted(page, { count: 1, dim: true });
+  await prepared(page, { count: 1, dim: true });
   await page.goto(`${FAMILY_URL}/#${filmed.route}`);
   await listenToTheEnd(page);
   await expect(page.locator('[data-dim]')).toBeVisible();
@@ -100,7 +96,7 @@ test('the sleep counter passes over a story marked alone, which a tap still reac
     for (const story of catalog.stories) if (story.route === second.route) story.alone = true;
     writeFileSync(file, JSON.stringify(catalog));
     buildE2e(FAMILY_CONTENT, 'family');
-    await muted(page, { count: 2, dim: true });
+    await prepared(page, { count: 2, dim: true });
     await page.goto(`${FAMILY_URL}/#${filmed.route}`);
     await expect(ending(page).locator('h3')).toHaveText(second.title);
     // No other story has a reading, so nothing follows.

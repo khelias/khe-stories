@@ -517,13 +517,17 @@ body:not([data-offline]) .action-watch:not([hidden]) + .pill.action-listen {
 }
 
 body:not([data-offline]) .action-watch:not([hidden]) + .action-listen .is-spare,
-.action-listen:not([data-listens]) .icon-listen {
+.action-listen:not([data-listens]) .icon-listen,
+.action-listen:not([data-plays]) .icon-playing {
   display: none;
 }
 
-.action .icon-listen {
+.action :is(.icon-listen, .icon-playing) {
   width: 18px;
   height: 18px;
+}
+
+.action .icon-listen {
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -576,6 +580,11 @@ body[data-offline] [data-watch] {
     display: none;
   }
 
+  /* No room for both, and who has heard a story knows its language. */
+  .path-seen:not([hidden]) ~ .path-language {
+    display: none;
+  }
+
   /* With room to spare: a system's own font may be wider. */
   .path-sheet {
     padding-inline: 12px;
@@ -598,6 +607,34 @@ body[data-offline] [data-watch] {
 .path .pill.path-action.is-new {
   background: #b8385a;
   color: #fff;
+}
+
+/* Seen to its end on this phone. */
+.seen-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #1c2354;
+  font-size: 22px;
+}
+
+.seen-mark svg {
+  width: 0.62em;
+  height: 0.62em;
+  stroke-width: 3.4;
+}
+
+.path-seen {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--gold);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .path-language {
@@ -759,9 +796,12 @@ body:has(.khe-analytics-consent) .path-says {
   padding: 10px max(var(--edge), env(safe-area-inset-right)) 0 max(var(--edge), env(safe-area-inset-left));
 }
 
+/* The title comes first in the source, the picture with its marks first to the eye. */
 .story-card {
   position: relative;
-  display: block;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
   color: var(--label);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
@@ -777,6 +817,44 @@ body:has(.khe-analytics-consent) .path-says {
   display: block;
   overflow: hidden;
   background: var(--art);
+}
+
+.story-card-art {
+  position: relative;
+  display: block;
+}
+
+.story-card-seen {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+}
+
+.story-card-seen .seen-mark {
+  font-size: 30px;
+  box-shadow: 0 2px 8px rgb(5 8 32 / 0.45);
+}
+
+.story-card-film {
+  position: absolute;
+  left: 9px;
+  bottom: 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border-radius: 14px;
+  background: rgb(8 12 44 / 0.82);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.story-card-film svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
 }
 
 .story-card-title {
@@ -1443,10 +1521,7 @@ body[data-playing] .icon-pause {
   text-shadow: 0 2px 24px rgb(0 0 0 / 0.4);
 }
 
-.story-start {
-  display: flex;
-  align-items: center;
-  gap: 14px;
+.story-actions {
   margin-top: 18px;
 }
 
@@ -1456,6 +1531,7 @@ body[data-playing] .icon-pause {
 }
 
 .story-start-meta {
+  margin-top: 14px;
   color: var(--label-2);
   font-size: 13.5px;
   line-height: 1.35;
@@ -1465,21 +1541,9 @@ body[data-playing] .icon-pause {
   color: inherit;
 }
 
-[data-no-audio] .story-start {
+[data-no-audio] .story-head .action-listen,
+[data-no-audio] .story-start-meta {
   display: none;
-}
-
-/* Beside "Kuula" the film is the quieter choice. */
-.film-button {
-  margin-top: 16px;
-  background: var(--glass);
-  box-shadow: inset 0 0 0 0.5px var(--glass-edge);
-  color: #fff;
-}
-
-.film-button svg {
-  fill: currentColor;
-  fill-rule: evenodd;
 }
 
 .story-no-reading {
@@ -2075,6 +2139,123 @@ body.stories-page[data-view="making"] {
   width: min(100cqw, 100cqh * 16 / 9);
   aspect-ratio: 16 / 9;
   border: 0;
+}
+
+/* At its end: the next film in the player's place (film-end.ts). */
+.film-end {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  width: 100%;
+  max-width: 460px;
+  padding: 0 var(--edge);
+}
+
+.film-next {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  width: 100%;
+  color: #fff;
+}
+
+.film-next-label {
+  color: #c9d1f2;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.film-next .wide-picture {
+  position: relative;
+  width: 100%;
+}
+
+.film-next-play {
+  position: absolute;
+  inset: 0;
+  width: 76px;
+  height: 76px;
+  margin: auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fff0cc;
+  color: #1c2354;
+  box-shadow: 0 6px 24px rgb(5 8 32 / 0.5);
+}
+
+.film-next-play svg {
+  width: 32px;
+  height: 32px;
+  margin-left: 4px;
+  fill: currentColor;
+}
+
+.film-next-title {
+  font-family: var(--title);
+  font-size: 29px;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.015em;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.film-again {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  color: #c9d1f2;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.film-again svg {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.2;
+}
+
+/* Beside the picture where the screen is wide, a phone on its side too. The rows are shared, so
+   the words stand together and the picture beside them, however long the title. */
+@media (min-aspect-ratio: 5 / 4) {
+  .film-end:has(.film-next) {
+    grid-template: 1fr auto auto auto 1fr / 1.7fr 1fr;
+    justify-items: start;
+    gap: 0 clamp(20px, 4vw, 56px);
+    max-width: min(1200px, 170cqh);
+  }
+
+  .film-next {
+    grid-area: 1 / 1 / -1 / -1;
+    grid-template: subgrid / subgrid;
+    gap: normal;
+    justify-items: start;
+    text-align: left;
+  }
+
+  .film-next .wide-picture {
+    grid-area: 1 / 1 / -1 / 2;
+    align-self: center;
+  }
+
+  .film-next-label {
+    grid-area: 2 / 2;
+    padding-bottom: 12px;
+  }
+
+  .film-next-title {
+    grid-area: 3 / 2;
+    font-size: clamp(20px, 3.2vw, 44px);
+    text-align: left;
+  }
+
+  .film-next + .film-again {
+    grid-area: 4 / 2;
+    margin: 10px 0 0 -10px;
+  }
 }
 
 /* The sleep sheet. */

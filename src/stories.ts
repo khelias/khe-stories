@@ -3,10 +3,11 @@
 // read below it, and the whole text one tap away with its paragraph lit. The stories come from the
 // page's content block (docs/content.md); paragraph starts are seconds into the
 // audio. The sleep counter (sleep.ts) chains the next story when one ends.
-import { isPlainClick, type Labels } from './actions.ts';
+import { createActions, isPlainClick, seenMark, WATCH_ICON, type Labels } from './actions.ts';
 import { drawTile, markDay, pictureImage, renderArt } from './art.ts';
 import { fill as fillTemplate, type CopyKey, type Locale } from './copy.ts';
 import { byTold, type BuiltStory, type Making, type Paragraph, type Story, type StoryPath } from './content.ts';
+import { make } from './dom.ts';
 import { timedLines, type Line } from './lines.ts';
 import { litPath, moonPhase } from './moon.ts';
 import { startEnding } from './ending.ts';
@@ -15,13 +16,16 @@ import { startMaking } from './making.ts';
 import { audioUrl, LIST_HASH, MAKING_HASH, savedUrl } from './offline-names.ts';
 import type { OfflineStore } from './offline.ts';
 import { startPath } from './path.ts';
-import { localPositions, positionFor, savePosition, SAVE_EVERY_MS } from './resume.ts';
+import { localPositions, nearEnd, positionFor, savePosition, SAVE_EVERY_MS } from './resume.ts';
+import { markSeen, seenOf, type Seen } from './seen.ts';
 import { COUNTS, DIM_SECONDS, startSleep } from './sleep.ts';
 
 interface Card {
   readonly card: HTMLAnchorElement;
   /** The length, what is left, or where to continue. */
   readonly label: HTMLElement;
+  /** Shows the tick of a story seen to its end, with its word for a screen reader. */
+  readonly showSeen: (how: Seen | null) => void;
   /** The mark of a story kept on this phone. */
   readonly saved: HTMLElement;
   /** Who made a story on the children's shelf; null on the family's own. */
@@ -55,11 +59,20 @@ function span(className: string, html = ''): HTMLSpanElement {
 }
 
 /** A story's cover in the library. */
-function renderCard(entry: BuiltStory): Card {
+function renderCard(entry: BuiltStory, text: (key: CopyKey) => string): Card {
   const card = document.createElement('a');
   card.className = 'story-card';
   card.href = `#${entry.route}`;
-  card.append(renderArt(entry.picture));
+  const seen = make('span', 'story-card-seen');
+  const art = make('span', 'story-card-art', renderArt(entry.picture));
+  if (entry.film !== null) {
+    const word = make('span');
+    word.dataset.i18n = 'filmTag';
+    const tag = make('span', 'story-card-film', word);
+    tag.insertAdjacentHTML('afterbegin', WATCH_ICON);
+    tag.dataset.watch = '';
+    art.append(tag);
+  }
   const body = span('story-card-body');
   const title = span('story-card-title');
   title.lang = 'et';
@@ -78,8 +91,10 @@ function renderCard(entry: BuiltStory): Card {
   saved.append(savedLabel);
   meta.append(length, saved);
   body.append(...[title, author, meta].filter((node) => node !== null));
-  card.append(body);
-  return { card, label, saved, author };
+  // The picture and its marks stand above the title; the title is read first.
+  card.append(body, art);
+  art.append(seen);
+  return { card, label, showSeen: seenMark(seen, text, 'visually-hidden'), saved, author };
 }
 
 async function loadText(entry: BuiltStory): Promise<Story> {
@@ -95,6 +110,8 @@ export interface StoriesOptions {
   readonly offline: OfflineStore;
   /** The compose view's hash in the family build, which also keeps the shelf showing; else null. */
   readonly composeHash: string | null;
+  /** Another view took the compose view's place. */
+  readonly onComposeLeft: () => void;
   /** The path the app opens on; the library is at LIST_HASH. */
   readonly path: StoryPath;
   /** The page on how a film is made, or null in a build whose content has none. */
@@ -109,7 +126,7 @@ export interface Stories {
 
 type View = 'story' | 'compose' | 'library' | 'making' | 'path';
 
-export function startStories({ base, stories: entries, text, offline, composeHash, path, making, locale }: StoriesOptions): Stories {
+export function startStories({ base, stories: entries, text, offline, composeHash, onComposeLeft, path, making, locale }: StoriesOptions): Stories {
   const body = document.body;
   const audio = need<HTMLAudioElement>('[data-story-audio]');
   const seek = need<HTMLInputElement>('[data-player-seek]');
@@ -121,13 +138,14 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   const picture = need<HTMLElement>('[data-story-picture]');
   const textBox = need<HTMLElement>('[data-story-text]');
   const noReading = need<HTMLElement>('[data-story-no-reading]');
-  const startButton = need<HTMLButtonElement>('[data-story-play]');
-  const startLabel = need<HTMLElement>('[data-story-play-label]');
+  const storyActions = createActions(text, make('button'));
+  storyActions.listen.type = 'button';
+  storyActions.listen.dataset.storyPlay = '';
+  need('[data-story-actions]').append(storyActions.box);
   const saveBox = need<HTMLElement>('[data-story-save]');
   const saveButton = need<HTMLButtonElement>('[data-save-button]');
   const saveLabel = need<HTMLElement>('[data-save-label]');
   const saveError = need<HTMLElement>('[data-save-error]');
-  const storyLength = need<HTMLElement>('[data-story-length]');
   const higgsCredit = need<HTMLElement>('[data-story-higgs]');
   const list = need<HTMLElement>('[data-cards]');
   const shelf = need<HTMLElement>('[data-shelf]');
@@ -142,7 +160,18 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   const lineBox = need<HTMLElement>('[data-story-line]');
   const wholeButton = need<HTMLButtonElement>('[data-whole-button]');
   const story = need<HTMLElement>('.story');
-  const film = startFilm({ beforeOpen: () => { audio.pause(); }, onNetwork: () => { handOnFocus(viewAt(window.location.hash)); } });
+  const film = startFilm({
+    text,
+    next: (shown) => {
+      const films = chain.map(({ entry }) => entry).filter((entry) => entry.film !== null);
+      const next = films[(films.indexOf(shown) + 1) % films.length];
+      return next === shown ? null : next ?? null;
+    },
+    // A story whose film was seen is new no longer.
+    onOpen: ({ route }) => { pathView.opened(route); },
+    onSeen: ({ route }) => { markSeen(route, 'film'); showLabels(); },
+    beforeOpen: () => { audio.pause(); }, onNetwork: () => { handOnFocus(viewAt(window.location.hash)); },
+  });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const sleep = startSleep();
   // A refused play() (no AAC support, or a pause right after) leaves the button on play, as
@@ -153,7 +182,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   // Library order: the family's stories, then the children's shelf, as the page shows them.
   const ordered = [...entries.filter((entry) => entry.author === null), ...entries.filter((entry) => entry.author !== null)];
   const told = byTold(ordered);
-  const items: Item[] = ordered.map((entry) => ({ ...renderCard(entry), entry, text: null }));
+  const items: Item[] = ordered.map((entry) => ({ ...renderCard(entry, text), entry, text: null }));
   // Every text up front: a few KB each, and ready when a card is tapped.
   const textOf = (item: Item) => (item.text ??= loadText(item.entry));
   items.forEach((item) => { void textOf(item).catch(() => {}); });
@@ -188,9 +217,12 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   function labels(route: string): Labels {
     const item = itemOf(route);
     if (!item || item.entry.duration === null) return { action: text('readOnly'), length: '', resumes: false };
-    const position = resumeAt(item);
-    return position
-      ? { action: text('listenOn'), length: minutes('minutesLeft', item.entry.duration - position.t), resumes: true }
+    // The open story's own player knows better than what was stored.
+    const live = item === open && body.hasAttribute('data-started') && !audio.ended;
+    if (live && !audio.paused) return { action: text('playing'), length: '', resumes: false, playing: true };
+    const at = live ? audio.currentTime : resumeAt(item)?.t ?? null;
+    return at !== null
+      ? { action: text('listenOn'), length: minutes('minutesLeft', item.entry.duration - at), resumes: true }
       : { action: text('listen'), length: minutes('minutesShort', item.entry.duration), resumes: false };
   }
 
@@ -203,7 +235,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
       const left = items.flatMap((item) => { const position = resumeAt(item); return position ? [{ route: item.entry.route, at: position.at }] : []; });
       return left.sort((a, b) => b.at - a.at)[0] ?? null;
     },
-    labels, watch,
+    labels, watch, seen: seenOf,
     start: (route) => { start(route); },
   });
   /** Opens a story and plays it, inside the tap, which iOS asks for. `inPlace` puts it where the
@@ -218,12 +250,10 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     }
     if (item.entry.audio) play();
   }
-  /** Opens a film from outside its story's page. A story whose film was seen is new no longer. */
+  /** Opens a film from outside its story's page. */
   function watch(route: string): void {
     const entry = itemOf(route)?.entry;
-    if (!entry) return;
-    film.open(entry);
-    pathView.opened(route);
+    if (entry) film.open(entry);
   }
   const ending = startEnding(need('[data-ending]'), {
     text, labels, watch, making: making !== null,
@@ -241,6 +271,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     const { entry } = item;
     const position = resumeAt(item);
     item.label.textContent = entry.audio === null || entry.duration === null ? text('readOnly') : position ? resumeLabel(position.t) : minutes('minutesShort', entry.duration);
+    item.showSeen(seenOf(entry.route));
     item.saved.hidden = !(entry.audio && offline.isSaved(entry.audio));
     if (item.author && entry.author !== null) item.author.textContent = fillTemplate(text('author'), { name: entry.author });
   }
@@ -259,9 +290,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
 
   function showLabels(): void {
     items.forEach(showCard);
-    const position = open ? resumeAt(open) : null;
-    startLabel.textContent = text(position ? 'listenOn' : 'play');
-    storyLength.textContent = position ? resumeLabel(position.t) : open?.entry.duration ? minutes('minutes', open.entry.duration) : '';
+    if (open) storyActions.show(open.entry, labels(open.entry.route));
     playButtons.forEach((button) => { button.setAttribute('aria-label', text(audio.paused ? 'play' : 'pause')); });
     showSave();
     pathView.showLabels();
@@ -272,6 +301,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     if (!open || open.entry.audio === null || !Number.isFinite(audio.duration)) return;
     savePosition(localPositions, open.entry.route, audio.currentTime, audio.duration, Date.now());
     lastSaved = Date.now();
+    if (nearEnd(audio.currentTime, audio.duration)) markSeen(open.entry.route, 'heard');
   }
 
   function showDim(time: number): void {
@@ -412,7 +442,10 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     showLabels();
   });
   audio.addEventListener('ended', () => {
-    if (open) localPositions.clear(open.entry.route);
+    if (open) {
+      localPositions.clear(open.entry.route);
+      markSeen(open.entry.route, 'heard');
+    }
     const next = sleep.takeNext() ? nextStory(true) : null;
     if (next) return goTo(next, false);
     showLabels();
@@ -426,7 +459,13 @@ export function startStories({ base, stories: entries, text, offline, composeHas
     showDuration();
   });
   audio.addEventListener('error', () => {
-    if (open?.entry.audio) showReading(false);
+    if (!open?.entry.audio) return;
+    showReading(false);
+    // It never played, so no button may say it does.
+    body.removeAttribute('data-started');
+    body.removeAttribute('data-playing');
+    showLabels();
+    showMini();
   });
   window.addEventListener('pagehide', remember);
   document.addEventListener('visibilitychange', () => {
@@ -446,7 +485,8 @@ export function startStories({ base, stories: entries, text, offline, composeHas
   playButtons.forEach((button) => {
     button.addEventListener('click', () => { if (audio.paused) play(); else audio.pause(); });
   });
-  startButton.addEventListener('click', play);
+  storyActions.listen.addEventListener('click', play);
+  storyActions.watch.addEventListener('click', () => { if (open) film.open(open.entry); });
   document.querySelectorAll('[data-player-skip]').forEach((button) => {
     button.addEventListener('click', () => { skip(Number(button.getAttribute('data-player-skip'))); });
   });
@@ -643,6 +683,7 @@ export function startStories({ base, stories: entries, text, offline, composeHas
       shownView = page;
       body.setAttribute('data-view', view);
       if (view === 'making') showMaking?.();
+      if (view !== 'compose') onComposeLeft();
       window.scrollTo(0, 0);
       if (view === 'path') pathView.show();
       else pathView.hide();
@@ -666,6 +707,16 @@ export function startStories({ base, stories: entries, text, offline, composeHas
         window.history.replaceState({ behind: null }, '', `${window.location.pathname}${window.location.search}`);
         showView();
       }
+    });
+  });
+  // The name in the header leads to the front without a reload, so a reading plays on.
+  document.querySelectorAll<HTMLAnchorElement>('a.site-header__title, .app-brand').forEach((link) => {
+    link.addEventListener('click', (event) => {
+      if (!isPlainClick(event)) return;
+      event.preventDefault();
+      if (viewAt(window.location.hash) === 'path') return;
+      window.history.pushState({ behind: window.location.search }, '', `${window.location.pathname}${window.location.search}`);
+      showView();
     });
   });
   need<SVGPathElement>('[data-story-moon]').setAttribute('d', litPath(moonPhase(Date.now()), 50, 46));

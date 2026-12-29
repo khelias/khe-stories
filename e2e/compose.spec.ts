@@ -125,3 +125,41 @@ test('a request on the shelf links to its story, with or without its reading', a
   await page.locator('.compose-recent a').first().click();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'story');
 });
+
+test('leaving the view stops a recording, also one the parent allows only afterwards', async ({ page }) => {
+  const state = await stubApi(page);
+  state.paired = true;
+  await page.addInitScript(() => {
+    const track = { stop: () => { document.body.dataset.microphone = 'off'; } };
+    let allow = (): void => undefined;
+    Object.assign(window, {
+      allowMicrophone: () => { allow(); },
+      MediaRecorder: class extends EventTarget {
+        static isTypeSupported = () => true;
+        mimeType = 'audio/mp4';
+        start() { document.body.dataset.microphone = 'on'; }
+        stop() { this.dispatchEvent(new Event('stop')); }
+      },
+    });
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: () => new Promise((resolve) => { allow = () => { resolve({ getTracks: () => [track] }); }; }) } });
+  });
+  const allow = () => page.evaluate(() => { (window as unknown as { allowMicrophone: () => void }).allowMicrophone(); });
+  const body = page.locator('body');
+  await page.goto(`${FAMILY_URL}/#uus-jutt`);
+  await page.getByRole('radio', { name: /Räägin idee/ }).click();
+  const record = page.locator('.compose-record');
+  await record.click();
+  await allow();
+  await expect(body).toHaveAttribute('data-microphone', 'on');
+  await page.locator('.app-brand').click();
+  await expect(body).toHaveAttribute('data-view', 'path');
+  await expect(body).toHaveAttribute('data-microphone', 'off');
+
+  await page.goBack();
+  await expect(record).toHaveText(/uuesti/i);
+  await page.evaluate(() => { delete document.body.dataset.microphone; });
+  await record.click();
+  await page.locator('.app-brand').click();
+  await allow();
+  await expect(body).toHaveAttribute('data-microphone', 'off');
+});

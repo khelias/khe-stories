@@ -62,7 +62,7 @@ function header(base: string, indent: string): string {
   return renderSiteHeader({
     brand: { href: siteLinks('public').home('et'), label: et('headerHomeLanding') },
     rooms: { current: 'stories', locale: 'et' },
-    context: { title: et('appName') },
+    context: { title: et('appName'), href: base },
     product: { root: base },
     locales: [
       { code: 'et', label: 'ET' },
