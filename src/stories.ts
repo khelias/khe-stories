@@ -599,15 +599,19 @@ export function startStories({ base, stories: entries, text, offline, compose, q
     );
   }
 
+  function retryText(): void {
+    if (!open || !textFailed) return;
+    textBox.replaceChildren();
+    lineBox.replaceChildren();
+    showTextOf(open);
+  }
+  window.addEventListener('online', retryText);
+
   // Synchronous, so a tap or a story's end that opens a story can start it in the same task
   // (iOS). A chained story starts from its beginning, not where it was left.
   function openStory(item: Item, chained = false): void {
     if (item === open) {
-      if (textFailed) {
-        textBox.replaceChildren();
-        lineBox.replaceChildren();
-        showTextOf(item);
-      }
+      retryText();
       return;
     }
     remember();
