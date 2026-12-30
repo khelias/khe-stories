@@ -32,6 +32,14 @@ class Outside {
   readonly calls: Outbound[] = [];
   /** How many dispatches GitHub refuses before it takes one. */
   refusals = 0;
+  /** What the next dispatches meet instead: a status, or an error before any answer. */
+  troubles: (number | Error)[] = [];
+  /** An error the next look at the runs meets. */
+  runsDown: Error | null = null;
+  /** What the looks at the runs answer instead of the runs. */
+  runsStatus = 0;
+  /** What happens while GitHub is asked about the runs. */
+  onRuns: (() => Promise<unknown>) | null = null;
   runs: { display_title: string; status: string; conclusion: string | null }[] = [];
   heard = 'Jänes läheb kuu peale.';
   pushStatus = 201;
@@ -39,8 +47,13 @@ class Outside {
   readonly send = ((input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     this.calls.push({ url, init });
+    const trouble = url.endsWith('/dispatches') ? this.troubles.shift() : undefined;
+    if (trouble instanceof Error) return Promise.reject(trouble);
+    if (trouble) return Promise.resolve(new Response(null, { status: trouble }));
+    if (url.includes('/runs?') && this.runsDown) return Promise.reject(this.runsDown);
+    if (url.includes('/runs?') && this.runsStatus) return Promise.resolve(new Response(null, { status: this.runsStatus }));
     if (url.endsWith('/dispatches')) return Promise.resolve(new Response(null, { status: this.refusals-- > 0 ? 422 : 204 }));
-    if (url.includes('/runs?')) return Promise.resolve(Response.json({ workflow_runs: this.runs }));
+    if (url.includes('/runs?')) return Promise.resolve(this.onRuns?.()).then(() => Response.json({ workflow_runs: this.runs }));
     if (url.includes('generativelanguage')) return Promise.resolve(Response.json({ outputs: [{ type: 'thought', summary: [] }, { type: 'text', text: this.heard }] }));
     return Promise.resolve(new Response(null, { status: this.pushStatus }));
   }) as typeof fetch;
@@ -275,6 +288,117 @@ describe('the queue', () => {
     expect(deps.store.db.prepare("SELECT kind FROM notices").all()).toEqual([{ kind: 'failed' }]);
   });
 
+  const offline = () => new TypeError('fetch failed');
+  const timedOut = () => new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+
+  for (const [what, trouble] of [['a network error', offline()], ['a timeout', timedOut()], ['a 502', 502]] as const) {
+    it(`keeps a request and its words through ${what}, and sends it once on the next pass`, async () => {
+      const device = await pair();
+      const first = (await call('POST', '/api/requests', story, device)).json.id as string;
+      clock += 1000;
+      const second = (await call('POST', '/api/requests', story, device)).json.id as string;
+      outside.troubles = [trouble];
+      await tick(deps);
+      expect(deps.store.request(first)).toMatchObject({ state: 'queued', text: story.text });
+      expect(outside.to('/dispatches')).toHaveLength(1);
+      expect(deps.store.takeNotices(deps.store.devices()[0]?.id ?? '', clock)).toEqual([]);
+      await tick(deps);
+      expect(outside.to('/dispatches')).toHaveLength(1);
+      clock += 60_000;
+      await tick(deps);
+      await tick(deps);
+      expect(deps.store.request(first)?.state).toBe('running');
+      expect(deps.store.request(second)?.state).toBe('queued');
+      expect(outside.to('/dispatches')).toHaveLength(2);
+    });
+  }
+
+  it('does not send again a request whose run the lost answer had started', async () => {
+    const device = await pair();
+    const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+    outside.troubles = [timedOut()];
+    await tick(deps);
+    const left = clock;
+    outside.runs = [{ display_title: `Kids story ${id}`, status: 'in_progress', conclusion: null }];
+    clock += 7 * 60_000;
+    await tick(deps);
+    expect(deps.store.request(id)).toMatchObject({ state: 'running', dispatched: left });
+    expect(outside.to('/dispatches')).toHaveLength(1);
+  });
+
+  it('does not send while it cannot look for the run', async () => {
+    const device = await pair();
+    const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+    outside.troubles = [offline()];
+    await tick(deps);
+    outside.runsDown = offline();
+    for (let i = 0; i < 20; i += 1) {
+      clock += 60_000;
+      await tick(deps);
+    }
+    expect(deps.store.request(id)).toMatchObject({ state: 'queued', text: story.text, tries: 1 });
+    expect(outside.to('/dispatches')).toHaveLength(1);
+  });
+
+  it('keeps a request when the look for its run is refused', async () => {
+    const device = await pair();
+    const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+    outside.troubles = [timedOut()];
+    await tick(deps);
+    outside.runsStatus = 403;
+    clock += 60_000;
+    await tick(deps);
+    expect(deps.store.request(id)).toMatchObject({ state: 'queued', text: story.text });
+  });
+
+  it('counts the wait for a run from the send that started it', async () => {
+    const device = await pair();
+    const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+    outside.troubles = [offline(), timedOut()];
+    await tick(deps);
+    clock += 3 * 3600_000;
+    await tick(deps);
+    const sent = clock;
+    outside.runs = [{ display_title: `Kids story ${id}`, status: 'in_progress', conclusion: null }];
+    clock += 60_000;
+    await tick(deps);
+    expect(deps.store.request(id)).toMatchObject({ state: 'running', dispatched: sent });
+  });
+
+  for (const outcome of ['committed', 'failed'] as const) {
+    it(`leaves a ${outcome} report that lands while the queue looks for the run`, async () => {
+      const device = await pair();
+      const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+      outside.troubles = [timedOut()];
+      await tick(deps);
+      outside.runs = [{ display_title: `Kids story ${id}`, status: 'in_progress', conclusion: null }];
+      outside.onRuns = () => report(deps, id, outcome, 'uus-jutt');
+      clock += 60_000;
+      await tick(deps);
+      expect(deps.store.request(id)?.state).toBe(outcome);
+    });
+  }
+
+  it('gives a request up after ten tries, and at once on a refusal', async () => {
+    const device = await pair();
+    const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+    outside.troubles = Array.from({ length: 20 }, () => 503);
+    const pass = async () => {
+      clock += 60_000;
+      await tick(deps);
+    };
+    for (let i = 0; i < 10; i += 1) await pass();
+    expect(deps.store.request(id)?.state).toBe('queued');
+    await pass();
+    expect(deps.store.request(id)).toMatchObject({ state: 'failed', text: '' });
+    expect(outside.to('/dispatches')).toHaveLength(10);
+
+    const refused = (await call('POST', '/api/requests', story, device)).json.id as string;
+    outside.troubles = [403];
+    await tick(deps);
+    expect(deps.store.request(refused)?.state).toBe('failed');
+  });
+
   it('asks GitHub about a run that has not reported after the timeout, and fails it when it is over', async () => {
     await queued();
     await tick(deps);
@@ -495,6 +619,17 @@ it('reads a story that was ready before the reading came apart as read', () => {
   const again = new Store(path);
   expect(again.request('r1')?.state).toBe('ready');
   again.db.close();
+});
+
+it('gives a database from before the tries its columns', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'stories-db-')), 'state.db');
+  const old = new Store(path);
+  old.db.exec('ALTER TABLE requests DROP COLUMN tries; ALTER TABLE requests DROP COLUMN tried');
+  old.db.close();
+  const store = new Store(path);
+  store.addRequest({ id: 'r1', device: 'd1', child: 'Anni', mode: 'idee', kind: 'seiklus', place: '', cast: '', text: 'x', created: 0 });
+  expect(store.request('r1')?.tries).toBe(0);
+  store.db.close();
 });
 
 it('answers the health check without a cookie', async () => {
