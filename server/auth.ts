@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 const COOKIE = 'unejanku_device';
 const SCRYPT = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const KEY_LENGTH = 32;
-/** A year: the device stays paired until it is unpaired. */
+/** A year from the last visit (`GET /api/me`): the device stays paired until it is unpaired. */
 const COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
 
 /** Spaces and case do not matter when a parent types the four words on a phone. */
