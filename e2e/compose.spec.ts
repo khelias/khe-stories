@@ -15,7 +15,7 @@ async function shoot(page: Page, name: string): Promise<void> {
 
 /** The request service, stood in for: pairing, requests and their list, as the real one answers. */
 async function stubApi(page: Page, options: { refuse?: string } = {}) {
-  const state = { paired: false, requests: [] as { id: string; state: string; mode: string; kind: string; title: string | null; route: string | null }[], bodies: [] as unknown[] };
+  const state = { paired: false, listDown: false, requests: [] as { id: string; state: string; mode: string; kind: string; title: string | null; route: string | null }[], bodies: [] as unknown[] };
   const json = (route: Route, status: number, body?: unknown) =>
     route.fulfill({ status, contentType: 'application/json', body: body === undefined ? '' : JSON.stringify(body) });
   await page.route('**/api/**', async (route) => {
@@ -29,6 +29,7 @@ async function stubApi(page: Page, options: { refuse?: string } = {}) {
       state.paired = true;
       return json(route, 200, { paired: true, child, minutesPerStory: 35 });
     }
+    if (key === 'GET /api/requests' && state.listDown) return route.abort();
     if (key === 'GET /api/requests') return json(route, state.paired ? 200 : 401, { requests: state.requests });
     if (key === 'POST /api/requests') {
       const body = request.postDataJSON() as { mode: string; kind: string };
@@ -82,6 +83,20 @@ test('a parent pairs the phone, then the child sends her own story and sees it w
   await page.locator('.compose [data-story-close]').click();
   await expect(page.locator('body')).toHaveAttribute('data-view', 'library');
   await expect(page.locator('[data-shelf]')).toBeVisible();
+});
+
+test('a request that arrived shows no error when the list cannot be read after it', async ({ page }) => {
+  const state = await stubApi(page);
+  state.paired = true;
+  await page.goto(`${FAMILY_URL}/new/`);
+  const form = page.locator('[data-compose-request]');
+  await form.getByRole('radio', { name: /Kirjutan ise/ }).click();
+  await form.getByText('Naljakas jutt').click();
+  await form.locator('textarea').fill('Konn hakkas laulma.');
+  state.listDown = true;
+  await form.getByRole('button', { name: 'Saada' }).click();
+  await expect(page.locator('.compose-sent-note')).toBeVisible();
+  await expect(form.locator('.compose-error')).toHaveText('');
 });
 
 test('an idea carries its cast, place and kind, and a cap says when to come back', async ({ page }) => {
