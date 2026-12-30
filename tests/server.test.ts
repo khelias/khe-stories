@@ -156,6 +156,14 @@ describe('pairing', () => {
     expect((await call('GET', '/api/me')).json).toEqual({ paired: false, children: ['Anni', 'Mia'] });
   });
 
+  it('renews a paired device\'s cookie on a visit, and gives an unpaired one none', async () => {
+    const device = await pair();
+    const { cookie } = await call('GET', '/api/me', undefined, device);
+    expect(cookie).toBe(`${device}; HttpOnly; Secure; SameSite=Strict; Path=/api; Max-Age=31536000`);
+    expect((await call('GET', '/api/me')).cookie).toBeNull();
+    expect((await call('GET', '/api/me', undefined, `unejanku_device=${'a'.repeat(43)}`)).cookie).toBeNull();
+  });
+
   it('unpairs the device itself, and the operator unpairs one by id', async () => {
     const cookie = await pair();
     expect((await call('DELETE', '/api/pair', undefined, cookie)).status).toBe(204);

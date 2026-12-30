@@ -95,13 +95,14 @@ const routes: Record<string, Route> = {
     return { ok: true };
   },
 
-  /** Who this device is paired to, or whom it can be paired to. */
+  /** Who this device is paired to, or whom it can be paired to. A paired one gets its cookie
+   *  again, so the year counts from the last visit. */
   'GET /api/me': (call) => {
     const found = pairedDevice(call);
     const { config } = call.deps;
-    return found
-      ? { paired: true, child: found.child, minutesPerStory: config.minutesPerStory }
-      : { paired: false, children: config.children };
+    if (!found) return { paired: false, children: config.children };
+    call.res.setHeader('Set-Cookie', deviceCookie(cookieToken(call.req.headers.cookie) ?? ''));
+    return { paired: true, child: found.child, minutesPerStory: config.minutesPerStory };
   },
 
   'POST /api/pair': async (call) => {
