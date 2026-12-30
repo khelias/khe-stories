@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { readConfig, type Config } from './config.ts';
 import type { Notice } from './contract.ts';
-import { dispatch, runState, type Fetch } from './outbound.ts';
+import { dispatch, Refused, runState, type Fetch } from './outbound.ts';
 import { sendPush } from './push.ts';
 import { Store, type StoredState, type StoryRequest } from './store.ts';
 
@@ -46,13 +46,20 @@ async function fail(deps: Deps, request: StoryRequest, reason: string): Promise<
 /** The states of a run that has not ended: its text or its reading is still to come. */
 const UNFINISHED = ['running', 'committed', 'committed-silent', 'ready'] as const satisfies readonly StoredState[];
 
+/** How many times a request is sent while GitHub does not answer. */
+const DISPATCH_TRIES = 10;
+/** Between two sends: a run started by a lost answer takes a moment to be listed. */
+const RETRY_AFTER = 60_000;
+
 const age = (deps: Deps, request: StoryRequest) => deps.now() - (request.dispatched ?? request.created);
 
 /**
  * One pass of the queue: a story the deployed catalog now lists is on the shelf, with or
  * without its reading; a run that has gone quiet past the timeout is asked about; and when no
  * run is unfinished the oldest queued request is started, so one run goes at a time from its
- * text to its reading (estate ADR-037 point 1). The job reports back through `notify.ts`; the
+ * text to its reading (estate ADR-037 point 1). A start that meets no answer or a 5xx leaves
+ * the request queued for a later pass, which first looks whether the run started after all, so
+ * no story is asked for twice. The job reports back through `notify.ts`; the
  * timeouts only cover a report or a deploy that never came.
  */
 export async function tick(deps: Deps): Promise<void> {
@@ -90,12 +97,28 @@ export async function tick(deps: Deps): Promise<void> {
   }
   if (UNFINISHED.some((state) => deps.store.inState(state).length)) return;
   for (let next = deps.store.first('queued'); next; next = deps.store.first('queued')) {
+    if (next.tried !== null && deps.now() - next.tried < RETRY_AFTER) return;
     try {
+      // A lost answer may have started the run, when the first send left.
+      if (next.tries && (await runState(next, deps.config.github, deps.send)) !== 'missing') {
+        deps.store.dispatched(next.id, next.dispatched ?? deps.now());
+        deps.log('dispatch-found', { request: next.id });
+        return;
+      }
+      if (next.tries >= DISPATCH_TRIES) {
+        await fail(deps, next, `GitHub did not take it in ${String(DISPATCH_TRIES)} tries`);
+        continue;
+      }
+      deps.store.tried(next.id, deps.now());
       await dispatch(next, deps.config.github, deps.send);
       deps.store.dispatched(next.id, deps.now());
       deps.log('dispatched', { request: next.id });
       return;
     } catch (error) {
+      if (!(error instanceof Refused)) {
+        deps.log('dispatch-waiting', { request: next.id, error: String(error) });
+        return;
+      }
       await fail(deps, next, String(error));
     }
   }

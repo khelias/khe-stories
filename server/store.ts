@@ -31,6 +31,9 @@ export interface StoryRequest {
   readonly title: string | null;
   readonly created: number;
   readonly dispatched: number | null;
+  /** How many times the queue has sent it, and when last; `dispatched` is the last send's time until the run starts. */
+  readonly tries: number;
+  readonly tried: number | null;
 }
 
 export interface Subscription {
@@ -57,8 +60,13 @@ export class Store {
     this.migrate();
   }
 
-  /** Before version 1 a `ready` story had its reading too; that is `read` now. */
+  /** A database from before `tries` and `tried` gets the columns. Before version 1 a `ready` story had its
+   *  reading too; that is `read` now. */
   private migrate(): void {
+    const columns = this.db.prepare('PRAGMA table_info(requests)').all() as { name: string }[];
+    const has = (column: string) => columns.some(({ name }) => name === column);
+    if (!has('tries')) this.db.exec('ALTER TABLE requests ADD COLUMN tries INTEGER NOT NULL DEFAULT 0');
+    if (!has('tried')) this.db.exec('ALTER TABLE requests ADD COLUMN tried INTEGER');
     const { user_version: version } = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
     if (version >= 1) return;
     this.db.exec("UPDATE requests SET state = 'read' WHERE state = 'ready'; PRAGMA user_version = 1;");
@@ -105,7 +113,7 @@ export class Store {
     return this.db.prepare('SELECT s.endpoint, s.device FROM subscriptions s JOIN devices d ON d.id = s.device WHERE d.child = ?').all(child) as unknown as Subscription[];
   }
 
-  addRequest(request: Omit<StoryRequest, 'state' | 'route' | 'title' | 'dispatched'>): void {
+  addRequest(request: Omit<StoryRequest, 'state' | 'route' | 'title' | 'dispatched' | 'tries' | 'tried'>): void {
     this.db.prepare('INSERT INTO requests (id, device, child, mode, kind, place, "cast", text, state, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'queued\', ?)')
       .run(request.id, request.device, request.child, request.mode, request.kind, request.place, request.cast, request.text, request.created);
   }
@@ -140,8 +148,14 @@ export class Store {
     return Number((this.db.prepare("SELECT COUNT(*) AS n FROM requests WHERE state IN ('queued', 'running', 'committed', 'committed-silent', 'ready')").get() as { n: number }).n);
   }
 
-  dispatched(id: string, now: number): void {
-    this.db.prepare("UPDATE requests SET state = 'running', dispatched = ? WHERE id = ?").run(now, id);
+  /** Counted before the send, so a restart in the middle of it is a try too. */
+  tried(id: string, now: number): void {
+    this.db.prepare('UPDATE requests SET tries = tries + 1, tried = ?, dispatched = ? WHERE id = ?').run(now, now, id);
+  }
+
+  /** Its run has started, at `at`; a request the job has already reported on stays as it is. */
+  dispatched(id: string, at: number): void {
+    this.db.prepare("UPDATE requests SET state = 'running', dispatched = ? WHERE id = ? AND state = 'queued'").run(at, id);
   }
 
   /**
