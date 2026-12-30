@@ -1,4 +1,5 @@
-// A story's text that failed to load once is asked for again when the story is opened next.
+// A story's text that failed to load is asked for again when the story is opened next, or
+// while it is open, when the network returns.
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { parseCatalog } from '../src/content.ts';
@@ -22,4 +23,17 @@ test('a text that failed once comes on the next opening', async ({ page }) => {
   await expect(page.locator('[data-story-text] p:not(.story-text-failed)').first()).toBeVisible();
   await expect(page.locator('.story-text-failed')).toHaveCount(0);
   await expect(page.locator('[data-story-line]')).not.toContainText('Jutu teksti');
+});
+
+test('a text that failed comes to the open story when the network returns', async ({ page, context }) => {
+  let down = true;
+  await page.route(new RegExp(`/assets/${story.route}-[0-9a-f]+\\.json$`), (route) => (down ? route.abort() : route.continue()));
+  await page.goto('/stories/all/');
+  await page.locator(`.story-card[href$="/${story.route}/"]`).click();
+  await expect(page.locator('.story-text-failed')).toBeVisible();
+  await context.setOffline(true);
+  down = false;
+  await context.setOffline(false);
+  await expect(page.locator('[data-story-text] p:not(.story-text-failed)').first()).toBeVisible();
+  await expect(page.locator('.story-text-failed')).toHaveCount(0);
 });

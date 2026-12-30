@@ -346,7 +346,8 @@ export function startCompose(compose: Compose, base: string, text: (key: CopyKey
       requestForm.reset();
       clip = null;
       mode = null;
-      requests = (await api<{ requests: Recent[] }>('GET', 'requests')).requests;
+      // The request has arrived: a list that cannot be read now is no failure to send it.
+      requests = (await api<{ requests: Recent[] }>('GET', 'requests').catch(() => ({ requests }))).requests;
     })().catch((error: unknown) => {
       errors.send = errorKey(error);
     }).finally(() => {
