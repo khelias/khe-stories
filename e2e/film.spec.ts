@@ -29,9 +29,9 @@ test('a story\'s film loads from YouTube only when it is opened, and is gone whe
   await open.click();
   await expect(player).toBeVisible();
   await page.goBack();
-  await expect(page.locator('body')).toHaveAttribute('data-view', 'library');
   await expect(page.locator('[data-film]')).toBeHidden();
   await expect(player).toHaveCount(0);
+  await expect(page.locator('body')).toHaveAttribute('data-view', 'story');
 });
 
 test('the listening view has the film too, and the reading stops for it', async ({ page }) => {

@@ -3,6 +3,7 @@
 // read below it, and the whole text one tap away with its paragraph lit. The stories come from the
 // page's content block (docs/content.md); paragraph starts are seconds into the
 // audio. The sleep counter (sleep.ts) chains the next story when one ends.
+import { backCloses } from '@khelias/ui/back';
 import { placeAt, placeOfHash, pathOf, storyPath, viewPath, type Place, type View } from './addresses.ts';
 import { createActions, isPlainClick, seenMark, WATCH_ICON, type Labels } from './actions.ts';
 import { ORIGIN } from './builds.ts';
@@ -562,6 +563,11 @@ export function startStories({ base, stories: entries, text, offline, compose, q
     const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
     if (!inside) sheet.close();
   });
+  backCloses(sheet);
+  // "Back" leads to the address from before the sheet, and the reading may have gone on to the next story since.
+  sheet.addEventListener('close', () => {
+    if (open && inStory()) window.history.replaceState(window.history.state, '', addressOfStory(open.entry.route));
+  });
 
   function showText(item: Item, story: Story): void {
     if (open !== item) return;
@@ -745,7 +751,7 @@ export function startStories({ base, stories: entries, text, offline, compose, q
     const item = route === null ? undefined : itemOf(route);
     if (item) openStory(item);
     showTitle();
-    // Going back leaves the film too.
+    // A step back of several at once leaves the film too.
     film.close();
     // Another story is another page, read from its top.
     const page = pathOf(place);
@@ -777,7 +783,7 @@ export function startStories({ base, stories: entries, text, offline, compose, q
       if (behind() === window.location.search) {
         window.history.back();
       } else {
-        window.history.replaceState({ behind: null }, '', addressOf({ view: 'path', route: null }));
+        window.history.replaceState({ ...window.history.state as object, behind: null }, '', addressOf({ view: 'path', route: null }));
         showView();
       }
     });
