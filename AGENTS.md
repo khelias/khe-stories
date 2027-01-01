@@ -133,7 +133,7 @@ Node 26 (`.nvmrc`), npm.
 - `npm run typecheck`, `npm test` (Vitest: the contract, the resume rules,
   both builds' output, the request service), `npm run test:e2e` (Playwright over both builds:
   the path, offline, Range, the worker's update and prune, the kill-switch, resume, the listening view,
-  the mini player, a failed text asked again, the sleep counter's chain, the family header's language,
+  the mini player, a failed text or reading asked again, the sleep counter's chain, the family header's language,
   the compose view against a stubbed `/api/`).
 - `npm run preview` - serves `output/public` with the demo audio.
 - `docker build server` - the request service's image; its tests are in

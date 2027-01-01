@@ -1,6 +1,6 @@
 # ADR-002: A small request service beside the app, in TypeScript on Node with no framework and a local SQLite file
 
-- **Status:** Accepted (2026-11-17)
+- **Status:** Accepted (2026-11-17; amended 2027-01-01: a failed request keeps its words for a week)
 - **Related:** [estate ADR-037](https://github.com/khelias/khe-architecture/blob/main/decisions/037-childrens-stories-are-made-by-an-unattended-job.md) (what the service is for), [estate ADR-038](https://github.com/khelias/khe-architecture/blob/main/decisions/038-a-childs-device-is-paired-once-by-a-parent.md) (pairing, written here first), [estate ADR-008](https://github.com/khelias/khe-architecture/blob/main/decisions/008-container-images.md) (the image), [estate ADR-004](https://github.com/khelias/khe-architecture/blob/main/decisions/004-app-backend-and-identity.md) point 7 (the backend language per app), [ADR-001](001-unejanku-app.md) (the app it sits beside)
 
 ## Context
@@ -30,7 +30,10 @@ time, a few devices and their push subscriptions.
 3. **State in one SQLite file through the built-in `node:sqlite`**, on a
    local Docker volume, not NFS and not in the backup: the queue, the paired
    devices, their push subscriptions and the notices waiting for them. No
-   story is in it. Losing it means pairing again and asking for
+   finished story is in it: a child's words are erased when her story is
+   committed, and a failed request's at most seven days after she sent it, so
+   a failure of ours does not lose them at once. A request waits in the queue
+   for at most three days, then it fails. Losing it means pairing again and asking for
    notifications again.
 4. **Web Push without a payload**, signed with the VAPID key by `node:crypto`:
    a push only wakes the service worker, which asks the service what is new

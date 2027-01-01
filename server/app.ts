@@ -161,7 +161,8 @@ const routes: Record<string, Route> = {
     const now = deps.now();
     const { caps } = deps.config;
     if (deps.store.waiting() >= caps.queued) throw new Refusal(429, 'queue');
-    if (deps.store.madeSince(startOfDay(now), child) >= caps.perChildPerDay) throw new Refusal(429, 'day');
+    // Failed requests are not in her day, but with as many again the day ends: one child's failures must not use up the month.
+    if (deps.store.storiesSince(startOfDay(now), child) >= caps.perChildPerDay || deps.store.madeSince(startOfDay(now), child) >= 2 * caps.perChildPerDay) throw new Refusal(429, 'day');
     if (deps.store.madeSince(startOfMonth(now)) >= caps.perMonth) throw new Refusal(429, 'month');
 
     let heard = '';

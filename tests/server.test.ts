@@ -222,6 +222,29 @@ describe('requests', () => {
     expect((await call('POST', '/api/requests', story, mia)).status).toBe(201);
   });
 
+  it('does not count a failed story in the day, but does in the month', async () => {
+    reconfigure({ CAP_PER_MONTH: '4' });
+    const anni = await pair('Anni');
+    const ask = () => call('POST', '/api/requests', story, anni);
+    const ids = [(await ask()).json.id, (await ask()).json.id, (await ask()).json.id] as string[];
+    expect((await ask()).json).toEqual({ error: 'day' });
+    for (const id of ids) await report(deps, id, 'failed', null);
+    expect((await ask()).status).toBe(201);
+    expect((await ask()).json).toEqual({ error: 'month' });
+  });
+
+  it('ends a child\'s day after as many failures again, so they do not use up the month', async () => {
+    const anni = await pair('Anni');
+    const mia = await pair('Mia');
+    for (let i = 0; i < 6; i += 1) {
+      const { status, json } = await call('POST', '/api/requests', story, anni);
+      expect(status).toBe(201);
+      await report(deps, json.id as string, 'failed', null);
+    }
+    expect((await call('POST', '/api/requests', story, anni)).json).toEqual({ error: 'day' });
+    expect((await call('POST', '/api/requests', story, mia)).status).toBe(201);
+  });
+
   it('stops at the monthly cap for all', async () => {
     reconfigure({ CAP_PER_MONTH: '2', CAP_QUEUED: '10' });
     const anni = await pair('Anni');
@@ -291,7 +314,7 @@ describe('the queue', () => {
     outside.refusals = 1;
     await tick(deps);
     expect(deps.store.inState('failed')).toHaveLength(1);
-    expect(deps.store.inState('failed')[0]?.text).toBe('');
+    expect(deps.store.inState('failed')[0]?.text).toBe(story.text);
     expect(deps.store.inState('running')).toHaveLength(1);
     expect(deps.store.db.prepare("SELECT kind FROM notices").all()).toEqual([{ kind: 'failed' }]);
   });
@@ -398,13 +421,98 @@ describe('the queue', () => {
     for (let i = 0; i < 10; i += 1) await pass();
     expect(deps.store.request(id)?.state).toBe('queued');
     await pass();
-    expect(deps.store.request(id)).toMatchObject({ state: 'failed', text: '' });
+    expect(deps.store.request(id)).toMatchObject({ state: 'failed', text: story.text });
     expect(outside.to('/dispatches')).toHaveLength(10);
 
     const refused = (await call('POST', '/api/requests', story, device)).json.id as string;
-    outside.troubles = [403];
+    outside.troubles = [422];
     await tick(deps);
     expect(deps.store.request(refused)?.state).toBe('failed');
+  });
+
+  const DAY = 24 * 3600_000;
+
+  for (const status of [401, 403, 404, 429]) {
+    it(`keeps a request waiting while GitHub answers ${String(status)}, past ten tries, and sends it when that is over`, async () => {
+      const device = await pair();
+      const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+      outside.troubles = Array.from({ length: 12 }, () => status);
+      await tick(deps);
+      clock += 9 * 60_000;
+      await tick(deps);
+      expect(outside.to('/dispatches')).toHaveLength(1);
+      for (let i = 0; i < 11; i += 1) {
+        clock += 10 * 60_000;
+        await tick(deps);
+      }
+      expect(outside.to('/dispatches')).toHaveLength(12);
+      expect(deps.store.request(id)).toMatchObject({ state: 'queued', text: story.text });
+      expect(deps.store.db.prepare('SELECT * FROM notices').all()).toEqual([]);
+      clock += 10 * 60_000;
+      await tick(deps);
+      await tick(deps);
+      expect(deps.store.request(id)?.state).toBe('running');
+      expect(outside.to('/dispatches')).toHaveLength(13);
+    });
+  }
+
+  it('still looks for the run of a lost answer after a later send is turned away', async () => {
+    const device = await pair();
+    const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+    outside.troubles = [timedOut(), 429];
+    const lost = clock;
+    await tick(deps);
+    clock += 60_000;
+    await tick(deps);
+    expect(outside.to('/dispatches')).toHaveLength(2);
+    outside.runs = [{ display_title: `Kids story ${id}`, status: 'in_progress', conclusion: null }];
+    clock += 10 * 60_000;
+    await tick(deps);
+    // Looked for, and waited for, from the send that may have started it.
+    expect(deps.store.request(id)).toMatchObject({ state: 'running', dispatched: lost });
+    expect(outside.to('/dispatches')).toHaveLength(2);
+  });
+
+  it('gives up a request that has waited three days, whatever held it, and tells the child', async () => {
+    const device = await pair();
+    const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+    outside.troubles = [timedOut()];
+    await tick(deps);
+    outside.runsStatus = 401;
+    clock += 3 * DAY - 60_000;
+    await tick(deps);
+    expect(deps.store.request(id)?.state).toBe('queued');
+    clock += 2 * 60_000;
+    await tick(deps);
+    expect(deps.store.request(id)?.state).toBe('failed');
+    expect(deps.store.db.prepare('SELECT kind FROM notices').all()).toEqual([{ kind: 'failed' }]);
+  });
+
+  it('finds the run of a lost answer even when the three days are over', async () => {
+    const device = await pair();
+    const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+    clock += 3 * DAY - 30_000;
+    outside.troubles = [timedOut()];
+    await tick(deps);
+    outside.runs = [{ display_title: `Kids story ${id}`, status: 'in_progress', conclusion: null }];
+    clock += 60_000;
+    await tick(deps);
+    expect(deps.store.request(id)?.state).toBe('running');
+    expect(outside.to('/dispatches')).toHaveLength(1);
+  });
+
+  it('erases a failed request\'s words a week after it was made, also while another story runs', async () => {
+    const device = await pair();
+    const id = (await call('POST', '/api/requests', story, device)).json.id as string;
+    await report(deps, id, 'failed', null);
+    clock += 7 * DAY - 60_000;
+    await call('POST', '/api/requests', story, device);
+    await tick(deps);
+    expect(deps.store.inState('running')).toHaveLength(1);
+    expect(deps.store.request(id)?.text).toBe(story.text);
+    clock += 2 * 60_000;
+    await tick(deps);
+    expect(deps.store.request(id)).toMatchObject({ state: 'failed', text: '' });
   });
 
   it('asks GitHub about a run that has not reported after the timeout, and fails it when it is over', async () => {
@@ -632,7 +740,7 @@ it('reads a story that was ready before the reading came apart as read', () => {
 it('gives a database from before the tries its columns', () => {
   const path = join(mkdtempSync(join(tmpdir(), 'stories-db-')), 'state.db');
   const old = new Store(path);
-  old.db.exec('ALTER TABLE requests DROP COLUMN tries; ALTER TABLE requests DROP COLUMN tried');
+  old.db.exec('ALTER TABLE requests DROP COLUMN tries; ALTER TABLE requests DROP COLUMN tried; ALTER TABLE requests DROP COLUMN held');
   old.db.close();
   const store = new Store(path);
   store.addRequest({ id: 'r1', device: 'd1', child: 'Anni', mode: 'idee', kind: 'seiklus', place: '', cast: '', text: 'x', created: 0 });
