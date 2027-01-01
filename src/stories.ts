@@ -477,8 +477,12 @@ export function startStories({ base, stories: entries, text, offline, compose, q
     pendingResume = null;
     showDuration();
   });
+  let audioFailed = false;
   audio.addEventListener('error', () => {
     if (!open?.entry.audio) return;
+    audioFailed = true;
+    // Where a retry goes on from; one that never loaded still has its place waiting.
+    pendingResume ??= audio.currentTime;
     showReading(false);
     // It never played, so no button may say it does.
     body.removeAttribute('data-started');
@@ -605,24 +609,40 @@ export function startStories({ base, stories: entries, text, offline, compose, q
     lineBox.replaceChildren();
     showTextOf(open);
   }
-  window.addEventListener('online', retryText);
+
+  function loadAudio(sha: string): void {
+    audioFailed = false;
+    showReading(true);
+    audio.src = offline.playsSaved(sha) ? savedUrl(base, sha) : audioUrl(base, sha);
+  }
+
+  function retry(): void {
+    retryText();
+    if (!open?.entry.audio || !audioFailed) return;
+    // One that had not begun starts where the listener once left it.
+    pendingResume ||= positionFor(localPositions.read(open.entry.route), open.entry.duration)?.t ?? null;
+    loadAudio(open.entry.audio);
+    showLabels();
+  }
+  window.addEventListener('online', retry);
 
   // Synchronous, so a tap or a story's end that opens a story can start it in the same task
   // (iOS). A chained story starts from its beginning, not where it was left.
   function openStory(item: Item, chained = false): void {
     if (item === open) {
-      retryText();
+      retry();
       return;
     }
     remember();
     open = item;
     audio.pause();
     const { entry } = item;
-    showReading(entry.audio !== null);
     if (entry.audio) {
-      audio.src = offline.playsSaved(entry.audio) ? savedUrl(base, entry.audio) : audioUrl(base, entry.audio);
+      loadAudio(entry.audio);
       pendingResume = chained ? null : positionFor(localPositions.read(entry.route), entry.duration)?.t ?? null;
     } else {
+      audioFailed = false;
+      showReading(false);
       audio.removeAttribute('src');
       audio.load();
       pendingResume = null;

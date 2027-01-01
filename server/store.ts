@@ -31,9 +31,11 @@ export interface StoryRequest {
   readonly title: string | null;
   readonly created: number;
   readonly dispatched: number | null;
-  /** How many times the queue has sent it, and when last; `dispatched` is the last send's time until the run starts. */
+  /** How many sends may have reached GitHub, and when the last send was; `dispatched` is the last send's time until the run starts. */
   readonly tries: number;
   readonly tried: number | null;
+  /** Not sent again before this. */
+  readonly held: number | null;
 }
 
 export interface Subscription {
@@ -60,13 +62,14 @@ export class Store {
     this.migrate();
   }
 
-  /** A database from before `tries` and `tried` gets the columns. Before version 1 a `ready` story had its
+  /** A database from before `tries`, `tried` and `held` gets the columns. Before version 1 a `ready` story had its
    *  reading too; that is `read` now. */
   private migrate(): void {
     const columns = this.db.prepare('PRAGMA table_info(requests)').all() as { name: string }[];
     const has = (column: string) => columns.some(({ name }) => name === column);
     if (!has('tries')) this.db.exec('ALTER TABLE requests ADD COLUMN tries INTEGER NOT NULL DEFAULT 0');
     if (!has('tried')) this.db.exec('ALTER TABLE requests ADD COLUMN tried INTEGER');
+    if (!has('held')) this.db.exec('ALTER TABLE requests ADD COLUMN held INTEGER');
     const { user_version: version } = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
     if (version >= 1) return;
     this.db.exec("UPDATE requests SET state = 'read' WHERE state = 'ready'; PRAGMA user_version = 1;");
@@ -113,7 +116,7 @@ export class Store {
     return this.db.prepare('SELECT s.endpoint, s.device FROM subscriptions s JOIN devices d ON d.id = s.device WHERE d.child = ?').all(child) as unknown as Subscription[];
   }
 
-  addRequest(request: Omit<StoryRequest, 'state' | 'route' | 'title' | 'dispatched' | 'tries' | 'tried'>): void {
+  addRequest(request: Omit<StoryRequest, 'state' | 'route' | 'title' | 'dispatched' | 'tries' | 'tried' | 'held'>): void {
     this.db.prepare('INSERT INTO requests (id, device, child, mode, kind, place, "cast", text, state, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'queued\', ?)')
       .run(request.id, request.device, request.child, request.mode, request.kind, request.place, request.cast, request.text, request.created);
   }
@@ -135,12 +138,17 @@ export class Store {
     return this.db.prepare('SELECT * FROM requests WHERE state = ? ORDER BY created').all(state) as unknown as StoryRequest[];
   }
 
-  /** How many requests were made since `since`, by one child or in all. */
+  /** How many requests were made since `since`, by one child or in all, the failed ones too: a run that failed cost its minutes. */
   madeSince(since: number, child?: string): number {
     const row = child === undefined
       ? this.db.prepare('SELECT COUNT(*) AS n FROM requests WHERE created >= ?').get(since)
       : this.db.prepare('SELECT COUNT(*) AS n FROM requests WHERE created >= ? AND child = ?').get(since, child);
     return Number((row as { n: number }).n);
+  }
+
+  /** How many stories a child has had or is waiting for since `since`; a failed request gave her none. */
+  storiesSince(since: number, child: string): number {
+    return Number((this.db.prepare("SELECT COUNT(*) AS n FROM requests WHERE created >= ? AND child = ? AND state <> 'failed'").get(since, child) as { n: number }).n);
   }
 
   /** Requests ahead of a new one: queued, running, or on their way to the shelf with their reading. */
@@ -153,6 +161,17 @@ export class Store {
     this.db.prepare('UPDATE requests SET tries = tries + 1, tried = ?, dispatched = ? WHERE id = ?').run(now, now, id);
   }
 
+  /** The last send was turned away, so it started no run and is no try; the next waits until `until`.
+   *  The time of the send before it comes back, since that one's run may still be looked for. */
+  turnedAway(request: StoryRequest, until: number): void {
+    this.db.prepare('UPDATE requests SET tries = tries - 1, dispatched = ?, held = ? WHERE id = ?').run(request.dispatched, until, request.id);
+  }
+
+  /** Erases the words of the failed requests made before `before`. */
+  forgetFailed(before: number): void {
+    this.db.prepare("UPDATE requests SET text = '' WHERE state = 'failed' AND text <> '' AND created < ?").run(before);
+  }
+
   /** Its run has started, at `at`; a request the job has already reported on stays as it is. */
   dispatched(id: string, at: number): void {
     this.db.prepare("UPDATE requests SET state = 'running', dispatched = ? WHERE id = ? AND state = 'queued'").run(at, id);
@@ -160,12 +179,12 @@ export class Store {
 
   /**
    * Moves a request on from one of the `from` states, so a report and the queue's own check
-   * cannot overwrite each other; false when it had already moved. Once it is done its words
-   * are no longer kept.
+   * cannot overwrite each other; false when it had already moved. Its words are no longer
+   * kept, except a failed one's, which `forgetFailed` erases.
    */
   finish(id: string, from: readonly StoredState[], state: Exclude<StoredState, 'queued' | 'running'>, fields: { route?: string | null; title?: string | null } = {}): boolean {
-    const result = this.db.prepare(`UPDATE requests SET state = ?, route = COALESCE(?, route), title = COALESCE(?, title), text = '' WHERE id = ? AND state IN (${from.map(() => '?').join(', ')})`)
-      .run(state, fields.route ?? null, fields.title ?? null, id, ...from);
+    const result = this.db.prepare(`UPDATE requests SET state = ?, route = COALESCE(?, route), title = COALESCE(?, title), text = CASE WHEN ? = 'failed' THEN text ELSE '' END WHERE id = ? AND state IN (${from.map(() => '?').join(', ')})`)
+      .run(state, fields.route ?? null, fields.title ?? null, state, id, ...from);
     return Number(result.changes) > 0;
   }
 

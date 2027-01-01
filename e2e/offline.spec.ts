@@ -162,6 +162,27 @@ test('an install whose precache gets a 404 leaves no shell cache and the old wor
   });
 });
 
+test('the front opens offline after a deploy whose worker is not installed, as it was saved', async ({ page, context }) => {
+  await openControlled(page);
+  const front = () => page.evaluate(async () => (await caches.match('/stories/'))?.text());
+  const before = await front();
+  const content = demoWithoutLong();
+  try {
+    buildE2e(content);
+    await context.route(`**/stories/${BROKEN}`, (route) => route.fulfill({ status: 404 }));
+    await page.goto('/stories/all/');
+    await page.goto('/stories/');
+    // The new front came from the network; the saved one is still the old build's.
+    expect((await page.content()).includes(`"route":"${longRoute}"`)).toBe(false);
+    expect((await front()) === before).toBe(true);
+    await context.setOffline(true);
+    await page.goto('/stories/all/');
+    await expect(page.locator('.story-card')).toHaveCount(catalog.stories.length);
+  } finally {
+    buildE2e(PUBLIC_CONTENT);
+  }
+});
+
 test('an install whose precache gets the page for a missing file fails the same way', async ({ page }) => {
   // The server, like nginx, answers a missing path with index.html and status 200.
   await failedInstall(page, () => {

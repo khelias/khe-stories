@@ -89,7 +89,8 @@ self.addEventListener('message', (event) => {
   if ((event.data as { type?: unknown } | null)?.type === 'skip-waiting') void self.skipWaiting();
 });
 
-// Network first, so a deploy shows at once. The front's copy stands in for every page, since the app reads the address;
+// Network first, so a deploy shows at once. The answer is not stored: the saved front must stay the
+// one whose hashed files are in this cache. The front's copy stands in for every page, since the app reads the address;
 // a page the server refuses, as one that is gone (404), is not shown from it, so a withdrawn story does not come back. A redirect away, such as an expired Cloudflare
 // Access session, is answered as it came, so the browser follows it at the top level.
 async function navigate(request: Request, front: boolean): Promise<Response> {
@@ -102,10 +103,7 @@ async function navigate(request: Request, front: boolean): Promise<Response> {
   try {
     const response = await Promise.race([network, timeout]);
     if (response.type === 'opaqueredirect') return response;
-    if (keepable(response)) {
-      if (front) await cache.put(BASE, response.clone());
-      return response;
-    }
+    if (keepable(response)) return response;
     if (!front && response.status < 500) return response;
     return (await cache.match(BASE)) ?? response;
   } catch {

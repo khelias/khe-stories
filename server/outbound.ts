@@ -15,8 +15,13 @@ function githubHeaders(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
 }
 
-/** GitHub's no (4xx): asking again would get the same answer. */
+/** GitHub's no to this request (4xx): asking again would get the same answer. */
 export class Refused extends Error {}
+
+/** GitHub took nothing, and not because of the request: the token has run out or lost its
+ *  rights (401, 403, and 404, which a private repo answers then), or too many were sent (403, 429). */
+export class TurnedAway extends Error {}
+const TURNED_AWAY = [401, 403, 404, 429];
 
 /** Starts the workflow for one request; throws with GitHub's answer when it does not take it. */
 export async function dispatch(request: StoryRequest, github: Config['github'], send: Fetch): Promise<void> {
@@ -38,7 +43,7 @@ export async function dispatch(request: StoryRequest, github: Config['github'], 
     signal: AbortSignal.timeout(20_000),
   });
   if (response.ok) return;
-  const Answer = response.status < 500 ? Refused : Error;
+  const Answer = TURNED_AWAY.includes(response.status) ? TurnedAway : response.status < 500 ? Refused : Error;
   throw new Answer(`GitHub answered ${String(response.status)}: ${(await response.text().catch(() => '')).slice(0, 500)}`);
 }
 
@@ -49,7 +54,7 @@ export async function runState(request: StoryRequest, github: Config['github'], 
   const since = new Date((request.dispatched ?? request.created) - 5 * 60_000).toISOString();
   const url = `${GITHUB}/repos/${github.repo}/actions/workflows/${github.workflow}/runs?event=workflow_dispatch&per_page=50&created=%3E%3D${since}`;
   const response = await send(url, { headers: githubHeaders(github.token), signal: AbortSignal.timeout(20_000) });
-  // Never `Refused`: a look that is refused says nothing about the run.
+  // Never `Refused` or `TurnedAway`: a look that is refused says nothing about the run.
   if (!response.ok) throw new Error(`GitHub answered ${String(response.status)}`);
   const { workflow_runs: runs } = (await response.json()) as { workflow_runs: { display_title: string; status: string; conclusion: string | null }[] };
   const run = runs.find((each) => each.display_title.split(' ').at(-1) === request.id);
