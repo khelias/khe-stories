@@ -1,3 +1,4 @@
+import { wireRoomsMenu } from '@khelias/ui/back';
 import { buildName, siteLinks } from './builds.ts';
 import { startCompose } from './compose.ts';
 import type { PageContent } from './content.ts';
@@ -16,6 +17,7 @@ const { stories, compose, path, making } = JSON.parse(block.text) as PageContent
 let active: Locale = 'et';
 const text = (key: CopyKey) => COPY[active][key];
 
+wireRoomsMenu();
 const quiet = whenQuiet(need<HTMLAudioElement>('[data-story-audio]'));
 const [offline] = await Promise.all([startOffline(base, build, quiet), styled()]);
 const view = compose ? startCompose(compose, base, text) : null;

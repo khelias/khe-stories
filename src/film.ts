@@ -4,6 +4,7 @@
 // when the view closes, so nothing of YouTube's is on a page where no one asked for the film.
 // With `enablejsapi` the player posts what YouTube's own IFrame API script would read: its state
 // and time. That script is not loaded. Should the messages stop, a film ends in YouTube's own way.
+import { backCloses } from '@khelias/ui/back';
 import type { BuiltStory } from './content.ts';
 import type { CopyKey } from './copy.ts';
 import { renderFilmEnd } from './film-end.ts';
@@ -123,6 +124,7 @@ export function startFilm({ text, next, onOpen, onSeen, beforeOpen, onNetwork }:
   buttons.forEach((button) => { button.addEventListener('click', () => { if (shown) open(shown); }); });
   close.addEventListener('click', () => { view.close(); });
   view.addEventListener('close', () => { stop(); });
+  backCloses(view);
   window.addEventListener('pagehide', () => { mark(false); });
   // Without the network no film can be offered.
   window.addEventListener('offline', () => { if (view.open && !playing) view.close(); });
