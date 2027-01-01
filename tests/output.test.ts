@@ -274,8 +274,8 @@ describe('the public build', () => {
     expect(html()).not.toContain('href="https://github.com/khelias"');
   });
 
-  it('loads the consent banner from the origin root', () => {
-    expect(html()).toMatch(/<script\s+async src="\/assets\/analytics-consent\.js" data-analytics-token="[0-9a-f]+"/);
+  it('loads no third-party statistics and asks nothing about them (estate ADR-061)', () => {
+    expect(html()).not.toMatch(/analytics-consent|cloudflareinsights/);
   });
 
   it('is a product page: its view script in <head> before the first stylesheet', () => {

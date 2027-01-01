@@ -137,26 +137,3 @@ test('on a phone the next place looks in at the edge, and a tap walks there', as
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.locator('.path-peek:visible')).toHaveCount(0);
 });
-
-test('the statistics question is asked on the path only, clear of every button', async ({ page }) => {
-  await page.goto('/stories/');
-  await page.evaluate(() => {
-    const panel = document.createElement('section');
-    panel.className = 'khe-analytics-consent';
-    panel.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);z-index:10000;height:54px';
-    panel.textContent = 'Kas lubad statistikat?';
-    document.body.append(panel);
-  });
-  const panel = page.locator('.khe-analytics-consent');
-  for (const width of [320, 390]) {
-    await page.setViewportSize({ width, height: width === 320 ? 568 : 844 });
-    const box = await panel.boundingBox();
-    for (const button of await page.locator('.path a:visible, .path-peek:visible, .site-header a:visible, .site-header button:visible').all()) {
-      const each = await button.boundingBox();
-      if (!box || !each) throw new Error('not drawn');
-      expect(each.y >= box.y + box.height || each.y + each.height <= box.y).toBe(true);
-    }
-  }
-  await page.evaluate((route) => { window.location.hash = route; }, filmed.route);
-  await expect(panel).toBeHidden();
-});

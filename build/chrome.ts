@@ -12,8 +12,6 @@ import { emptyBlock } from './content.ts';
 // ADR-035 point 11); the family build on stories.khe.ee shows only the product view, set on
 // <html> (estate ADR-031), with the app's own header and footer (estate ADR-035 point 12).
 const PUBLIC_URL = `${ORIGIN}${BUILDS.public.base}`;
-// Cloudflare Web Analytics' site token, public by design: the beacon sends it from every page.
-const ANALYTICS_TOKEN = '58734ed4ae1e4b4e8a8f8f7d50ff74f2';
 const CODE_URL = 'https://github.com/khelias/khe-stories';
 export const MARKERS = ['stories-head', 'site-view', 'site-header', 'library-note', 'site-footer', 'stories-content'] as const;
 
@@ -53,8 +51,6 @@ function head(build: BuildName): string {
     `<meta name="twitter:title" content="${etHtml('title')}">`,
     `<meta name="twitter:description" content="${etHtml('description')}">`,
     '<meta name="twitter:image" content="https://khe.ee/share/stories.jpg">',
-    // The consent banner from the origin root, as every khe.ee page loads it (estate ADR-019).
-    `<script vite-ignore async src="/assets/analytics-consent.js" data-analytics-token="${ANALYTICS_TOKEN}" data-analytics-privacy-url="/privacy?lang=et"></script>`,
   ].join('\n  ');
 }
 
