@@ -685,44 +685,6 @@ body[data-offline] [data-watch] {
   bottom: auto;
 }
 
-/* khe.ee's statistics question (khe-sites analytics-consent.js) opens at the foot of the screen,
-   where this app has its buttons. Here it is asked on the path only, in one row under the name. */
-body .khe-analytics-consent {
-  top: var(--under-name);
-  bottom: auto;
-}
-
-body:not([data-view="path"]) .khe-analytics-consent {
-  display: none;
-}
-
-[data-view="path"]:has(.khe-analytics-consent) .mini,
-body:has(.khe-analytics-consent) .path-says {
-  top: calc(var(--under-name) + 62px);
-}
-
-/* khe-sites breaks it into two rows here. */
-@media (max-width: 359px) {
-  body .khe-analytics-consent {
-    flex-wrap: nowrap;
-    width: max-content;
-    padding: 0.25rem 0.25rem 0.25rem 0.75rem;
-    border-radius: 999px;
-    white-space: nowrap;
-  }
-
-  body .khe-analytics-consent a {
-    flex-basis: auto;
-    margin: 0 0.25rem 0 0;
-  }
-
-  body .khe-analytics-consent button {
-    flex: none;
-    min-width: 0;
-    padding: 0 0.625rem;
-  }
-}
-
 /* The family build's own header (estate ADR-035 point 12). */
 /* The top inset is padding, not margin: a margin would collapse through the body and push the
    sky down from under the status bar. */
